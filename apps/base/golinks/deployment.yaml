@@ -29,7 +29,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: golinks
-          image: ghcr.io/gjcourt/golinks:2026-11-12-f24397a
+          image: ghcr.io/gjcourt/golinks:2026-11-22-274191f
           ports:
             - containerPort: 8080
           env:

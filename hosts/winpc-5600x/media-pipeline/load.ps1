@@ -34,6 +34,9 @@
   .\load.ps1 music
   .\load.ps1 video -Disc C:\Video\Looper -Name 'Looper (2012)' -DryRun
   .\load.ps1 video -Disc C:\Video\Looper -Name 'Looper (2012)' -Exclude '*Play_All*'
+  .\load.ps1 video -Disc C:\Video\EV020962 -Name 'No Security - San Jose (1999)' -Dir 'music-videos/The Rolling Stones/No Security - San Jose (1999)' -DryRun
+  -Dir (default movies/<Name>) is the destination under media/video, for
+  anything that is not a movie: concert discs, TV episodes.
 #>
 [CmdletBinding()]
 param(
@@ -43,6 +46,7 @@ param(
   [string]$Main,
   [string[]]$Exclude = @(),
   [switch]$NoExtras,
+  [string]$Dir,
   [switch]$DryRun,
   # Internal: set only on the detached run this script launches.
   [string]$Child,
@@ -164,6 +168,7 @@ if ($Type -eq 'video') {
   if ($Main)     { $bq.Main = $Main }
   if ($Exclude)  { $bq.Exclude = $Exclude }
   if ($NoExtras) { $bq.NoExtras = $true }
+  if ($Dir)      { $bq.Dir = $Dir }
   $bqOut = @(& (Join-Path $HERE 'build-queue.ps1') @bq)
   if ($LASTEXITCODE -ne 0) { $bqOut | ForEach-Object { Write-Output $_ }; exit 1 }
   $bqOut[0..($bqOut.Count - 2)] | ForEach-Object { Write-Output $_ }

@@ -5,8 +5,11 @@
 .DESCRIPTION
   Replaces writing queue TSVs by hand. Every *.mkv in -Disc is probed:
 
-    - the MAIN FEATURE (the longest title, or -Main) goes to movies/<Name>/<Name>
-    - every other title goes to movies/<Name>/extras/Extra tNN (M min)
+    - the MAIN FEATURE (the longest title, or -Main) goes to <Dir>/<Name>
+    - every other title goes to <Dir>/extras/Extra tNN (M min)
+
+  <Dir> defaults to movies/<Name>. Pass -Dir for anything that is not a movie,
+  e.g. a concert disc: -Dir 'music-videos/<Artist>/<Name>'.
 
   That is the layout of every 2026-11-01 queue (War for the Planet of the Apes,
   Back to the Future). tNN is MakeMKV's title number from the file name, so an
@@ -25,10 +28,16 @@
   derived from a disc label like WAR_GAMES_25AE. No apostrophes, colons or other
   characters transcode.ps1 refuses (write "Mission - Impossible").
 
+.PARAMETER Dir
+  Destination directory relative to media/video. Default movies/<Name>. Must sit
+  under movies/, tv/, tv-anime/ or music-videos/ - the same rule transcode.ps1
+  enforces on the queue's third column.
+
 .EXAMPLE
   .\build-queue.ps1 -Disc C:\Video\Looper -Name 'Looper (2012)'
   .\build-queue.ps1 -Disc C:\Video\Looper -Name 'Looper (2012)' -Exclude '*Play_All*','*SEG_*'
   .\build-queue.ps1 -Disc C:\Video\Alien -Name 'Alien (1979)' -Main 'C:\Video\Alien\title_t03.mkv' -NoExtras
+  .\build-queue.ps1 -Disc C:\Video\EV020962 -Name 'No Security - San Jose (1999)' -Dir 'music-videos/The Rolling Stones/No Security - San Jose (1999)'
 #>
 [CmdletBinding()]
 param(
@@ -37,6 +46,7 @@ param(
   [string]$Main,                 # explicit main-feature file; default = longest title
   [string[]]$Exclude = @(),      # wildcards on the file name, e.g. '*Play_All*'
   [switch]$NoExtras,             # queue the main feature only
+  [string]$Dir,                  # destination under media/video; default movies/<Name>
   [int]$MinSeconds = 60,         # titles shorter than this are skipped (menus, logos)
   [string]$OutDir = 'C:\media-work'
 )
@@ -51,6 +61,11 @@ function Fail($m) { Write-Output "ABORT: $m"; exit 1 }
 # anything is written rather than as a SKIP line hours later.
 if ($Name -match '[\\/:*?"<>|'']') { Fail "Name has a character transcode.ps1 refuses: $Name" }
 if ($Name -notmatch '^\S.* \((19|20)\d{2}\)$') { Fail "Name must be 'Title (Year)': $Name" }
+if (-not $Dir) { $Dir = "movies/$Name" }
+$Dir = $Dir.TrimEnd('/')
+if ($Dir -notmatch '^(movies|tv|tv-anime|music-videos)/[^/]' -or $Dir -match '\.\.|[\\:*?"<>|'']') {
+  Fail "Dir must sit under movies/, tv/, tv-anime/ or music-videos/ with no reserved characters: $Dir"
+}
 if (-not (Test-Path -LiteralPath $Disc -PathType Container)) { Fail "disc folder not found: $Disc" }
 if (-not (Test-Path $FP)) { Fail "ffprobe not found at $FP" }
 
@@ -86,7 +101,7 @@ if ($Main) {
 }
 
 $rows = @()
-$rows += "$($mainT.File.FullName)`t$Name`tmovies/$Name"
+$rows += "$($mainT.File.FullName)`t$Name`t$Dir"
 $out = @("  MAIN        $([math]::Round($mainT.Sec/60,1)) min  $($mainT.File.Name)   ($how)")
 
 foreach ($t in ($titles | Sort-Object { if ($null -ne $_.T) { $_.T } else { 9999 } }, { $_.File.Name })) {
@@ -98,7 +113,7 @@ foreach ($t in ($titles | Sort-Object { if ($null -ne $_.T) { $_.T } else { 9999
   $min = [math]::Max(1, [math]::Round($t.Sec / 60, [MidpointRounding]::AwayFromZero))
   $tag = if ($null -ne $t.T) { 't{0:D2}' -f $t.T } else { $t.File.BaseName -replace '[^A-Za-z0-9]', '' }
   $nm  = "Extra $tag ($min min)"
-  $rows += "$($t.File.FullName)`t$nm`tmovies/$Name/extras"
+  $rows += "$($t.File.FullName)`t$nm`t$Dir/extras"
   $out += "  EXTRA       $([math]::Round($t.Sec/60,1)) min  $label  ->  $nm"
 }
 
@@ -111,7 +126,7 @@ New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 $qf = Join-Path $OutDir "queue-$slug.tsv"
 [IO.File]::WriteAllLines($qf, [string[]]$rows, [Text.UTF8Encoding]::new($false))
 
-Write-Output "== QUEUE for $Name : $($rows.Count) title(s) from $Disc =="
+Write-Output "== QUEUE for $Name : $($rows.Count) title(s) from $Disc -> $Dir =="
 $out | ForEach-Object { Write-Output $_ }
 Write-Output "== written: $qf =="
 Write-Output $qf

@@ -60,7 +60,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: audit
-              image: ghcr.io/gjcourt/bench-cloud:2026-11-17-1d9f128
+              image: ghcr.io/gjcourt/bench-cloud:2026-11-25-277d33c
               command:
                 - bash
                 - -euo

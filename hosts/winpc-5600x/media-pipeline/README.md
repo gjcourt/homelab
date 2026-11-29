@@ -131,6 +131,14 @@ episodes need it, because Jellyfin wants `Show (Year)/Season NN/` with the
 C:\Video\WORMD1543255\B1_t00.mkv	Through the Wormhole (2010) - S01E01	tv/Through the Wormhole (2010)/Season 01
 ```
 
+`load.ps1 video` writes that column from `-Dir` (default `movies/<Name>`), so a
+non-movie disc goes through the normal entry point:
+
+```powershell
+.\load.ps1 video -Disc C:\Video\EV020962 -Name 'No Security - San Jose (1999)' `
+  -Dir 'music-videos/The Rolling Stones/No Security - San Jose (1999)' -DryRun
+```
+
 The directory must sit under `movies/`, `tv/`, `tv-anime/` or `music-videos/`. Names and
 directories containing `'`, `..`, `\`, `:` or the other Windows-reserved
 characters are **skipped with a log line**: both are interpolated into

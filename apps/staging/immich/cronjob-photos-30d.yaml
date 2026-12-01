@@ -80,7 +80,7 @@ spec:
               # published 2026-07-04 build (public ghcr package — no pull secret needed).
               # We override the image's baked-in crond/backup entrypoint with our own
               # command; only its rsync + bash + find tooling is used here.
-              image: ghcr.io/gjcourt/immich-photos-backup:2026-08-27-d482f8d@sha256:f3352d9834f993e6d4a7ee4a46dbb5bdaac9eb9709504a77fe369d74f06db480
+              image: ghcr.io/gjcourt/immich-photos-backup:2026-10-21-51cce09@sha256:5f374863a61874a4b5a51bbed43e38c4ea5248f969d7e50506b9588fa6bd8870
               command:
                 - bash
                 - -euo

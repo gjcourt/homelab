@@ -23,7 +23,7 @@
 
 services:
   immich-photos-backup:
-    image: ghcr.io/gjcourt/immich-photos-backup:2026-07-14@sha256:bd49f1ffab049f538b752fd5b585e7929eed13a7ed143a3168a01d348940f3aa
+    image: ghcr.io/gjcourt/immich-photos-backup:2026-10-21-51cce09@sha256:5f374863a61874a4b5a51bbed43e38c4ea5248f969d7e50506b9588fa6bd8870
     container_name: immich-photos-backup
     restart: unless-stopped
     environment:

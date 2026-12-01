@@ -50,7 +50,7 @@ x-deploy:
 
 services:
   immich-photos-pull:
-    image: ghcr.io/gjcourt/immich-photos-pull:2026-07-06
+    image: ghcr.io/gjcourt/immich-photos-pull:2026-10-21-51cce09
     container_name: immich-photos-pull
     restart: unless-stopped
     # Runs as root (default): the script chowns rsync-received files to each DSM

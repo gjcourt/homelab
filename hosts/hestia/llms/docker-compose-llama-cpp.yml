@@ -21,7 +21,7 @@ x-deploy:
 
 services:
   llama:
-    image: ghcr.io/gjcourt/llama-cpp-bench:2026-05-04
+    image: ghcr.io/gjcourt/llama-cpp-bench:2026-08-27-d482f8d
     container_name: llama
     restart: unless-stopped
     volumes:

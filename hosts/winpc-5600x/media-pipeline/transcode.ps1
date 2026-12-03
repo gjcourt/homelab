@@ -36,6 +36,22 @@
      rate control were all investigated and are all irrelevant - they were
      coincidences of the one title that happened to have a sparse track.
 
+  3. AUDIO TRACKS END EARLY IN A COMBINED ENCODE - found 2026-12-02.
+     Encoding video and every audio track in ONE ffmpeg pass silently stopped
+     the DTS tracks partway through the film. Harry Potter 3-6 all landed with
+     both English tracks (DTS-HD MA + DTS core, the only DTS on those discs)
+     ending at 40-43 minutes of a 2.5-hour film; Goblet of Fire lost EVERY
+     audio track at 1:23. Exit code 0, no warning at -v warning, and every gate
+     passed: track count, channels, duration, frame count, decoded picture.
+     Reproduced on a fresh Azkaban rip: the raw rip's English runs the full
+     2:21; audio encoded alone came out complete (398,579 packets); the same
+     audio encoded alongside libx265 stopped at 42:13. The cut point moves
+     between runs (43:20 on the original load), so it is a scheduling problem
+     inside ffmpeg, not the disc - and the AC3 tracks next to it were fine.
+     Fix: encode video and audio in SEPARATE passes and join them in a
+     `-c copy` pass, the same cure as (2). And gate on where every audio track
+     ENDS, not just how many there are.
+
 .PARAMETER Queue
   TSV file, one title per line: <source path><TAB><Library Name>[<TAB><Library Dir>]
   Blank lines and lines starting with # are ignored.
@@ -97,6 +113,26 @@ function AacBitrate([int]$ch) {
   if ($ch -le 1) { return 96 }
   if ($ch -le 2) { return 160 }
   return 64 * $ch          # 5.1 -> 384k, 7.1 -> 512k
+}
+# Where each audio track ENDS, in stream order: the last packet timestamp found
+# in the final $Window seconds of the file, or -1 if the track has no packets
+# there at all (it stopped before the window). Reads only the tail, so it costs
+# a seek rather than a pass over a 30 GB rip.
+function AudioEnds($f, [double]$dur, [int]$Window = 180) {
+  $idx = @(Probe $f 'stream=index' 'a' | ForEach-Object { [int]"$_".Trim() })
+  $last = @{}
+  $from = [math]::Max(0, [math]::Floor($dur - $Window))
+  $pk = @(& $FP -v quiet -select_streams a -show_entries packet=stream_index,pts_time -of csv=p=0 -read_intervals "$from%" $f 2>$null)
+  # No packets from ANY track means the read failed, not that every track is
+  # short. Seen once in testing and not reproduced; say so instead of guessing.
+  if ($pk.Count -eq 0) { return $null }
+  foreach ($ln in $pk) {
+    $p = "$ln".Trim() -split ','
+    if ($p.Count -lt 2 -or $p[1] -notmatch '^[\d.]+$') { continue }
+    $s = [int]$p[0]; $t = [double]$p[1]
+    if (-not $last.ContainsKey($s) -or $t -gt $last[$s]) { $last[$s] = $t }
+  }
+  ,@($idx | ForEach-Object { if ($last.ContainsKey($_)) { $last[$_] } else { -1 } })
 }
 # ⚠️ Every remote READ goes through Invoke-SshRead (ledger.ps1), never through
 # ssh stdout. Win32-OpenSSH's ssh.exe (9.5.6.2 here) can fail to exit when its
@@ -213,11 +249,25 @@ foreach ($it in $runnable) {
     $ch = 2; if ("$($it.AChan[$k])" -match '^\d+$') { $ch = [int]$it.AChan[$k] }
     $aArgs += @("-c:a:$k", 'aac', "-b:a:$k", "$(AacBitrate $ch)k")
   }
-  $ffArgs = @('-nostdin','-y','-hide_banner','-v','warning','-stats','-i',$it.Src,
-              '-map','0:v:0','-map','0:a',
-              '-c:v','libx265','-b:v',"${Bitrate}k") + $aArgs + @($va)
-  & $FF @ffArgs
-  if ($LASTEXITCODE -ne 0) { Log "FAIL encode (exit $LASTEXITCODE): $name"; continue }
+  # ⚠️ Video and audio in SEPARATE passes, joined by a copy pass (header, defect
+  # 3). One combined pass silently ended the DTS tracks of four Harry Potter
+  # films at ~40 minutes. Each pass below has one kind of stream, so nothing
+  # can be starved or abandoned by the other.
+  $vOnly = Join-Path $WORK "$name.v.mkv"
+  $aOnly = Join-Path $WORK "$name.a.mka"
+  foreach ($p in @($vOnly, $aOnly)) { if (Test-Path $p) { Remove-Item $p -Force } }
+  $vArgs = @('-nostdin','-y','-hide_banner','-v','warning','-stats','-i',$it.Src,
+             '-map','0:v:0','-an','-sn','-c:v','libx265','-b:v',"${Bitrate}k", $vOnly)
+  & $FF @vArgs
+  if ($LASTEXITCODE -ne 0) { Log "FAIL video encode (exit $LASTEXITCODE): $name"; continue }
+  $auArgs = @('-nostdin','-y','-hide_banner','-v','warning','-stats','-i',$it.Src,
+              '-map','0:a','-vn','-sn') + $aArgs + @($aOnly)
+  & $FF @auArgs
+  if ($LASTEXITCODE -ne 0) { Log "FAIL audio encode (exit $LASTEXITCODE): $name"; Remove-Item $vOnly -Force -ErrorAction SilentlyContinue; continue }
+  & $FF -nostdin -y -hide_banner -v warning -i $vOnly -i $aOnly -map '0:v:0' -map '1:a' -c copy $va
+  $joinExit = $LASTEXITCODE
+  Remove-Item $vOnly, $aOnly -Force -ErrorAction SilentlyContinue
+  if ($joinExit -ne 0) { Log "FAIL video+audio join (exit $joinExit): $name"; continue }
 
   # ---- FRAME-COUNT GATE: the check that would have caught this on day one ----
   # ffmpeg exits 0 having encoded 0.85% of the frames, so exit code proves
@@ -324,7 +374,32 @@ foreach ($it in $runnable) {
                              Note="channels $chanOut != source $chanSrc" })
     continue
   }
-  Log ("  audio OK: $($outChan.Count) track(s), channels [$chanOut]")
+  # ---- AUDIO-LENGTH GATE ------------------------------------------------
+  # Count and channels both passed on four films whose English tracks stopped
+  # at ~40 minutes (header, defect 3). Check where every track ENDS against the
+  # same track in the source. A track the source itself ends early is left
+  # alone; one the source carries to the end must reach the end here too.
+  $srcEnds = AudioEnds $it.Src $it.Dur
+  $outEnds = AudioEnds $local $outDur
+  if ($null -eq $srcEnds -or $null -eq $outEnds) {
+    Log ("FAIL audio length: $name -- could not read the last 180 s of $(if ($null -eq $srcEnds) { 'the source' } else { 'the output' }) -- keeping local")
+    continue
+  }
+  $short = @()
+  for ($k = 0; $k -lt $srcEnds.Count; $k++) {
+    if ($srcEnds[$k] -lt 0) { Log ("  note: source audio track $k has no packets in the last 180 s - not checked"); continue }
+    $o = if ($k -lt $outEnds.Count) { $outEnds[$k] } else { -1 }
+    if ($o -lt 0 -or ($srcEnds[$k] - $o) -gt 5) {
+      $short += "track $k ends $(if ($o -lt 0) { 'before the last 180 s' } else { "at $([math]::Round($o))s" }), source at $([math]::Round($srcEnds[$k]))s"
+    }
+  }
+  if ($short) {
+    Log ("FAIL audio length: $name -- " + ($short -join '; ') + " -- keeping local")
+    VLedger 'VERIFY_FAIL' @([pscustomobject]@{ Scope='title'; Title=$name; Bytes=$outLen
+                             Note=("audio ends early: " + ($short -join '; ')) })
+    continue
+  }
+  Log ("  audio OK: $($outChan.Count) track(s), channels [$chanOut], every track reaches the end")
   Log ("VALIDATED $name  " + [math]::Round($outLen/1GB,2) + "GB  ${kbps}kbps  dur_delta=" + [math]::Round($durDelta,3) + "%  frame=${pngKB}KB")
 
   # ---- push, verify the BYTES, only then delete local -------------------
@@ -336,7 +411,7 @@ foreach ($it in $runnable) {
   $localSha = (Get-FileHash -LiteralPath $local -Algorithm SHA256).Hash.ToLower()
   VLedger 'ENCODED' @([pscustomobject]@{ Scope='title'; Title=$name; Sha=$localSha; Bytes=$outLen
                                          Src=$it.Src; Dest=$rel
-                                         Note="validated: duration, bitrate, decoded frame, audio [$($it.ADesc)]" })
+                                         Note="validated: duration, bitrate, decoded frame, audio [$($it.ADesc)] full length" })
 
   $tmp = "/tmp/mediapush_$([guid]::NewGuid().ToString('N')).mkv"
   scp -o BatchMode=yes $local "$($HST):$tmp" | Out-Null

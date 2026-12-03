@@ -122,9 +122,16 @@ function AudioEnds($f, [double]$dur, [int]$Window = 180) {
   $idx = @(Probe $f 'stream=index' 'a' | ForEach-Object { [int]"$_".Trim() })
   $last = @{}
   $from = [math]::Max(0, [math]::Floor($dur - $Window))
-  $pk = @(& $FP -v quiet -select_streams a -show_entries packet=stream_index,pts_time -of csv=p=0 -read_intervals "$from%" $f 2>$null)
   # No packets from ANY track means the read failed, not that every track is
-  # short. Seen once in testing and not reproduced; say so instead of guessing.
+  # short. Seen twice on 2026-12-02, both times on the FIRST read of a freshly
+  # written 20+ GB file, and both times the same read succeeded seconds later
+  # (cause unconfirmed). So retry before giving up, and never report an empty
+  # read as short audio.
+  $pk = @()
+  for ($try = 1; $try -le 3 -and $pk.Count -eq 0; $try++) {
+    if ($try -gt 1) { Start-Sleep -Seconds 10 }
+    $pk = @(& $FP -v quiet -select_streams a -show_entries packet=stream_index,pts_time -of csv=p=0 -read_intervals "$from%" $f 2>$null)
+  }
   if ($pk.Count -eq 0) { return $null }
   foreach ($ln in $pk) {
     $p = "$ln".Trim() -split ','

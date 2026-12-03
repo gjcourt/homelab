@@ -122,23 +122,28 @@ function AudioEnds($f, [double]$dur, [int]$Window = 180) {
   $idx = @(Probe $f 'stream=index' 'a' | ForEach-Object { [int]"$_".Trim() })
   $last = @{}
   $from = [math]::Max(0, [math]::Floor($dur - $Window))
-  # No packets from ANY track means the read failed, not that every track is
-  # short. Seen twice on 2026-12-02, both times on the FIRST read of a freshly
-  # written 20+ GB file, and both times the same read succeeded seconds later
-  # (cause unconfirmed). So retry before giving up, and never report an empty
-  # read as short audio.
-  $pk = @()
-  for ($try = 1; $try -le 3 -and $pk.Count -eq 0; $try++) {
-    if ($try -gt 1) { Start-Sleep -Seconds 10 }
+  # ⚠️ ffprobe sometimes STOPS EARLY on this read and still exits 0. Measured
+  # 2026-12-02 on the Azkaban rip: the same command returned 90,010 packets,
+  # then 2, then 90,010 again (cause unconfirmed; a MakeMKV rip was writing to
+  # the same disk). A short read can only make a track look SHORTER, never
+  # longer, so read up to three times and keep each track's furthest packet.
+  # Stop as soon as every track reaches the end; a truly truncated track costs
+  # all three reads and stays short in every one of them.
+  $done = $false
+  for ($try = 1; $try -le 3 -and -not $done; $try++) {
+    if ($try -gt 1) { Start-Sleep -Seconds 5 }
     $pk = @(& $FP -v quiet -select_streams a -show_entries packet=stream_index,pts_time -of csv=p=0 -read_intervals "$from%" $f 2>$null)
+    foreach ($ln in $pk) {
+      $p = "$ln".Trim() -split ','
+      if ($p.Count -lt 2 -or $p[1] -notmatch '^[\d.]+$') { continue }
+      $s = [int]$p[0]; $t = [double]$p[1]
+      if (-not $last.ContainsKey($s) -or $t -gt $last[$s]) { $last[$s] = $t }
+    }
+    $done = @($idx | Where-Object { -not $last.ContainsKey($_) -or $last[$_] -lt ($dur - 10) }).Count -eq 0
   }
-  if ($pk.Count -eq 0) { return $null }
-  foreach ($ln in $pk) {
-    $p = "$ln".Trim() -split ','
-    if ($p.Count -lt 2 -or $p[1] -notmatch '^[\d.]+$') { continue }
-    $s = [int]$p[0]; $t = [double]$p[1]
-    if (-not $last.ContainsKey($s) -or $t -gt $last[$s]) { $last[$s] = $t }
-  }
+  # No packets from ANY track in three reads means the read failed, not that
+  # every track is short. Say so instead of guessing.
+  if ($last.Count -eq 0) { return $null }
   ,@($idx | ForEach-Object { if ($last.ContainsKey($_)) { $last[$_] } else { -1 } })
 }
 # ⚠️ Every remote READ goes through Invoke-SshRead (ledger.ps1), never through

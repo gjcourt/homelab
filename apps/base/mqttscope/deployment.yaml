@@ -40,7 +40,7 @@ spec:
           # emitted by that workflow in a follow-up PR (see the workflow's
           # step summary), per the homelab image-discipline rule. This
           # manifest is intentionally NOT applied to the cluster in this PR.
-          image: "ghcr.io/gjcourt/mqttscope:2026-07-04-14e0d87@sha256:0139120ba21957382da9e74daeca810d68bd3b0cbe2f8eaa000463ba92f44d05"
+          image: "ghcr.io/gjcourt/mqttscope:2026-11-17-f42208b@sha256:33266c9f7bda091f83e0bb337f31a15a96e85f24116fcd7cd8f47b1e598b72cf"
           imagePullPolicy: IfNotPresent
           env:
             # In-cluster broker (ClusterIP). The off-cluster LB IP

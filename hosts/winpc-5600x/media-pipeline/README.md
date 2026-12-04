@@ -596,3 +596,40 @@ of that case.
 
 Delete `<Name>.iso` once the transcode has landed. The script refuses to start
 with less than `-MinFreeGB` (default 55) free, or less than the disc plus its rip.
+
+---
+
+# audio-length-check.py — does every audio track reach the end?
+
+Read-only. Runs **on hestia**, against the library in place:
+
+```bash
+ssh hestia 'python3 -I - /mnt/main/family/media/video/movies' < audio-length-check.py
+# or one title, after a load:
+ssh hestia 'python3 -I - "/mnt/main/family/media/video/movies/Speed (1994)"' < audio-length-check.py
+```
+
+One TSV line per `.mkv`: `status video_end header_dur audio_ends secs path`. Exit 1 if
+any file is not `OK`.
+
+**Why it exists.** Until #2046, `transcode.ps1` encoded video and audio in one ffmpeg
+pass, and that pass silently cut some audio tracks short: exit 0, no warning, and
+every other gate passed. On 2026-12-02 it was found in 21 films, from Harry Potter's
+English DTS mix stopping at 41 minutes to Grave of the Fireflies having 4 minutes
+of sound. `transcode.ps1` now gates each new encode on track length; this checks
+what is already in the library, and anything loaded some other way.
+
+**How.** It walks every Matroska Cluster and reads only each block's header (track
+number and timestamp), seeking past the media data. A feature film takes 5-15 s;
+the whole video library (1,013 files) took 26 minutes. hestia has no ffprobe, and
+nothing has to cross the network.
+
+**It does not trust per-track `DURATION` tags.** ffmpeg writes them and they were
+accurate on every file checked, but downloads and older loads carry none, and a tag
+is a claim about the file, not the file.
+
+**It also catches damaged files.** A file that is zeros where a block should be
+stops parsing and reports `ERR`. The first full run found six that way: two short
+films with their header zeroed, three Rick and Morty episodes 40-78% zeros, and
+The Good, the Bad and the Ugly with 4 GB of zeroed 4 MB blocks behind an intact
+header. A tag-only scan reported that last one as `OK`.

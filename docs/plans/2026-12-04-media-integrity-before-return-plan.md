@@ -96,7 +96,8 @@ In `transcode.ps1`, after the existing gates and before the push:
   requirement above.
 - Cost: ~10-15 min per film on the 5600X. Accepted: one re-borrow costs more.
 - **Decided 2026-12-04 (George): full check, not sampled.** Borrowing a disc
-  again costs far more than 15 minutes of decode, and a sample would almost
+  again costs far more than 15 minutes of decode, and the disc is in hand
+  for weeks anyway, so the check never holds anything up. A sample would almost
   always miss the failures seen so far (a 4 MB zeroed block is a few seconds
   of video). Do not trade this for a sampled check to save time; if
   throughput ever becomes the limit, add capacity instead.

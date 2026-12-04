@@ -35,8 +35,13 @@
   .\load.ps1 video -Disc C:\Video\Looper -Name 'Looper (2012)' -DryRun
   .\load.ps1 video -Disc C:\Video\Looper -Name 'Looper (2012)' -Exclude '*Play_All*'
   .\load.ps1 video -Disc C:\Video\EV020962 -Name 'No Security - San Jose (1999)' -Dir 'music-videos/The Rolling Stones/No Security - San Jose (1999)' -DryRun
+  .\load.ps1 video -Disc C:\Video\HP3 -Name 'Harry Potter and the Prisoner of Azkaban (2004)' -Main 'C:\Video\HP3\title_t01.mkv' -NoExtras -Replace
   -Dir (default movies/<Name>) is the destination under media/video, for
   anything that is not a movie: concert discs, TV episodes.
+  -Replace (video only) re-encodes titles already in the library instead of
+  skipping them; it is passed through to transcode.ps1. The new copy is
+  hashed on hestia before it is swapped in, so a failed push leaves the
+  existing file untouched.
 #>
 [CmdletBinding()]
 param(
@@ -48,6 +53,7 @@ param(
   [switch]$NoExtras,
   [string]$Dir,
   [switch]$DryRun,
+  [switch]$Replace,
   # Internal: set only on the detached run this script launches.
   [string]$Child,
   [string]$Queue
@@ -120,7 +126,11 @@ if ($Child) {
     if ($Child -eq 'music') {
       & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $HERE 'import-music.ps1')
     } else {
-      & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $HERE 'transcode.ps1') -Queue $Queue
+      # Built as an array, not -Replace:$Replace: Windows PowerShell 5.1 does
+      # not parse a switch's :value form when it arrives through -File.
+      $tArgs = @('-Queue', $Queue)
+      if ($Replace) { $tArgs += '-Replace' }
+      & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $HERE 'transcode.ps1') @tArgs
     }
     $rc = $LASTEXITCODE
     Log "== load $Child finished, exit $rc =="
@@ -160,10 +170,13 @@ Log "checkout: $(git -C $REPO log -1 --format='%h %s')"
 
 Assert-Free
 
+if ($Replace -and $Type -ne 'video') { Log "REFUSE: -Replace applies to video loads only"; exit 1 }
+
 # ---- video: build the queue in the foreground so the pick is visible -----
 $qf = $null
 if ($Type -eq 'video') {
   if (-not $Disc -or -not $Name) { Log "REFUSE: video needs -Disc <folder> and -Name 'Title (Year)'"; exit 1 }
+  if ($Replace) { Log 'REPLACE: titles already in the library will be re-encoded and swapped in' }
   $bq = @{ Disc = $Disc; Name = $Name }
   if ($Main)     { $bq.Main = $Main }
   if ($Exclude)  { $bq.Exclude = $Exclude }
@@ -177,7 +190,7 @@ if ($Type -eq 'video') {
 
 if ($DryRun) {
   if ($Type -eq 'music') { & (Join-Path $HERE 'import-music.ps1') -DryRun }
-  else                   { & (Join-Path $HERE 'transcode.ps1') -Queue $qf -DryRun }
+  else                   { & (Join-Path $HERE 'transcode.ps1') -Queue $qf -DryRun -Replace:$Replace }
   exit $LASTEXITCODE
 }
 
@@ -186,6 +199,7 @@ $stamp   = (Get-Date).ToString('yyyyMMdd-HHmmss')
 $logPath = Join-Path $WORK "load-$Type-$stamp.log"
 $childArgs = "-Child $Type"
 if ($qf) { $childArgs += " -Queue `"$qf`"" }
+if ($Replace) { $childArgs += ' -Replace' }
 $cmd = "cmd.exe /c `"set LOAD_LOG=$logPath&& powershell -NoProfile -ExecutionPolicy Bypass -File `"$HERE\load.ps1`" $childArgs > `"$logPath`" 2>&1`""
 $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd; CurrentDirectory = $REPO }
 if ($r.ReturnValue -ne 0) { Log "FAIL: could not start the detached run (Win32_Process.Create returned $($r.ReturnValue))"; exit 1 }

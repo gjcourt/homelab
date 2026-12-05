@@ -66,6 +66,42 @@ in RAM, so the evidence is gone by the time anyone looks. Since `install_stage`
 is already `2`, DietPi will never retry it on its own — the node just sits there
 looking healthy and doing nothing. **Check, don't assume.**
 
+6. **Spotify sign-in (once per node).** go-librespot runs with both zeroconf and
+   an interactive login (see "Spotify: two ways in" below). A node with no
+   stored login prints a Spotify authorize URL in its journal:
+
+   ```bash
+   ssh root@<node> 'journalctl _PID=$(systemctl show -p MainPID --value go-librespot) --no-pager -o cat | grep -o "https://accounts.spotify.com[^ \"]*" | tail -1'
+   ```
+
+   Filtering on the running process matters: URLs printed by an earlier
+   process are still in the journal and no longer work.
+
+   Open it in any browser and approve. The browser then fails to load
+   `http://127.0.0.1:57622/login?code=…`, which is expected: the callback
+   listens on the node, not on the browser's machine. Copy that whole address
+   and deliver it on the node:
+
+   ```bash
+   ssh root@<node> "curl -s -o /dev/null -w '%{http_code}\n' '<the 127.0.0.1 address>'"
+   ```
+
+   `200` followed by `authenticated Login5` in the journal means it is signed
+   in. The login is stored in `state.json` and survives restarts and re-runs of
+   the script. Each URL is tied to one node and one go-librespot process: a
+   restart before you finish makes a new URL, and the old one stops working.
+
+**Spotify: two ways in.** With zeroconf, anyone on the LAN picks the room and
+their app hands its own login to the node, so guests stream from their own
+accounts. On 2026-12-04 (between 18:24 Dec 3 and 17:43 Dec 4 PST, from the
+kitchen journal) that hand-off started failing from the iPhone app: the node
+authenticates to the access point, then login5 rejects it with
+`INVALID_CREDENTIALS`. Nothing on the nodes changed. Upstream
+[go-librespot #458](https://github.com/devgianlu/go-librespot/issues/458)
+reports the same from Android on v0.10.7, with the desktop app still working.
+The interactive login keeps each room usable from the household account while
+that is broken. Zeroconf stays on so guests work again once it is fixed.
+
 **Networking — dual-homed by default.** DietPi only configures its "primary"
 adapter and comments out the other, so a WiFi-provisioned node comes up
 WiFi-only (`#allow-hotplug eth0`). Step 0 of the script uncomments the disabled
@@ -79,8 +115,8 @@ takes effect on DietPi's end-of-first-run reboot.)
 | Path | Purpose |
 |---|---|
 | `/usr/local/bin/go-librespot` | Spotify Connect daemon (release `v0.7.4`) |
-| `/root/.config/go-librespot/config.yml` | device name = hostname, output via dmix, zeroconf on `4070` |
-| `/etc/systemd/system/go-librespot.service` | runs it, `Restart=always` |
+| `/root/.config/go-librespot/config.yml` | device name = hostname, output via dmix, zeroconf on `4070` + interactive sign-in (callback `57622`, node-local) |
+| `/etc/systemd/system/go-librespot.service` | runs it, `Restart=always`, `TimeoutStopSec=10` (it ignores SIGTERM while waiting for a sign-in) |
 | `/etc/asound.conf` | generated: shared dmix at the DAC's **detected** card index, plus a plug-wrapped `pcm.snapdmix` alias. Written `0644` — ALSA silently ignores a root-only config for unprivileged clients and falls back to card 0 |
 | `/usr/local/bin/snapclient-autodev` | **waits** for a USB DAC (does not exit), then runs snapclient via dmix on the DAC's own hardware mixer |
 | `snapclient.service.d/override.conf` | uses the wrapper, retries indefinitely |
@@ -97,8 +133,9 @@ takes effect on DietPi's end-of-first-run reboot.)
 ## Knobs (env vars at the top of the script)
 
 - `SNAPSERVER_HOST` (default `10.42.2.37`) · `GLR_VERSION` (`v0.7.4`) ·
-  `ZEROCONF_PORT` (`4070`) · `SSH_PUBKEY` (defaults to the operator key; extra
-  keys can also be dropped one-per-line in `/boot/authorized_keys` and are merged).
+  `ZEROCONF_PORT` (`4070`) · `OAUTH_CALLBACK_PORT` (`57622`) · `SSH_PUBKEY`
+  (defaults to the operator key; extra keys can also be dropped one-per-line in
+  `/boot/authorized_keys` and are merged).
 
 **Why the key is provisioned:** `kitchen` and `living-room` were both briefly
 reachable by nobody — password auth with a password that had since changed, and

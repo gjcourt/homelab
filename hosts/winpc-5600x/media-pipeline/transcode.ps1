@@ -51,6 +51,16 @@
      Fix: encode video and audio in SEPARATE passes and join them in a
      `-c copy` pass, the same cure as (2). And gate on where every audio track
      ENDS, not just how many there are.
+     ⚠️ The separate audio pass was NOT enough (found 2026-12-04). One ffmpeg
+     pass encoding all 12 Azkaban audio tracks still ended both English DTS
+     tracks at 47:35, exit 0, no warning (the audio-length gate refused it).
+     Measured on the same rip with ffmpeg N-125716: the English DTS track
+     alone to AAC, alone to PCM, and with two other tracks all reached the
+     full 2:21:43; only the 12-track pass cut it. So the trigger is the number
+     of streams in one pass, not the codec or the disc.
+     Fix: ONE ffmpeg pass PER AUDIO TRACK (at most 4 at once), then one
+     `-c copy` join of video + every track. Verified on Azkaban: all 12 tracks
+     end at 8503 s after the encodes, the join, and the subtitle mux.
 
 .PARAMETER Queue
   TSV file, one title per line: <source path><TAB><Library Name>[<TAB><Library Dir>]
@@ -256,29 +266,43 @@ foreach ($it in $runnable) {
   # that silently discards the original Japanese audio, and it did the same to
   # every other title this script has ever encoded. No `-ac`, so the source
   # layout survives; bitrate scales with channels.
-  $aArgs = @()
-  for ($k = 0; $k -lt $it.AChan.Count; $k++) {
-    $ch = 2; if ("$($it.AChan[$k])" -match '^\d+$') { $ch = [int]$it.AChan[$k] }
-    $aArgs += @("-c:a:$k", 'aac', "-b:a:$k", "$(AacBitrate $ch)k")
-  }
-  # ⚠️ Video and audio in SEPARATE passes, joined by a copy pass (header, defect
-  # 3). One combined pass silently ended the DTS tracks of four Harry Potter
-  # films at ~40 minutes. Each pass below has one kind of stream, so nothing
-  # can be starved or abandoned by the other.
+  # ⚠️ Video in one pass, then ONE PASS PER AUDIO TRACK, joined by a copy pass
+  # (header, defect 3). A single pass carrying all 12 Harry Potter audio tracks
+  # silently ended the English DTS tracks at ~47 minutes; one track per pass
+  # reaches the end every time. Up to $AudioJobs passes run at once.
   $vOnly = Join-Path $WORK "$name.v.mkv"
-  $aOnly = Join-Path $WORK "$name.a.mka"
-  foreach ($p in @($vOnly, $aOnly)) { if (Test-Path $p) { Remove-Item $p -Force } }
+  $aParts = @(for ($k = 0; $k -lt $it.AChan.Count; $k++) { Join-Path $WORK "$name.a$k.mka" })
+  foreach ($p in @($vOnly) + $aParts) { if (Test-Path $p) { Remove-Item $p -Force } }
   $vArgs = @('-nostdin','-y','-hide_banner','-v','warning','-stats','-i',$it.Src,
              '-map','0:v:0','-an','-sn','-c:v','libx265','-b:v',"${Bitrate}k", $vOnly)
   & $FF @vArgs
   if ($LASTEXITCODE -ne 0) { Log "FAIL video encode (exit $LASTEXITCODE): $name"; continue }
-  $auArgs = @('-nostdin','-y','-hide_banner','-v','warning','-stats','-i',$it.Src,
-              '-map','0:a','-vn','-sn') + $aArgs + @($aOnly)
-  & $FF @auArgs
-  if ($LASTEXITCODE -ne 0) { Log "FAIL audio encode (exit $LASTEXITCODE): $name"; Remove-Item $vOnly -Force -ErrorAction SilentlyContinue; continue }
-  & $FF -nostdin -y -hide_banner -v warning -i $vOnly -i $aOnly -map '0:v:0' -map '1:a' -c copy $va
+  $AudioJobs = 4
+  $running = @(); $failed = @()
+  for ($k = 0; $k -lt $it.AChan.Count; $k++) {
+    while (@($running | Where-Object { -not $_.P.HasExited }).Count -ge $AudioJobs) { Start-Sleep -Seconds 5 }
+    $ch = 2; if ("$($it.AChan[$k])" -match '^\d+$') { $ch = [int]$it.AChan[$k] }
+    # No `-ac`, so the source layout survives; bitrate scales with channels.
+    $argLine = "-nostdin -y -hide_banner -v warning -nostats -i `"$($it.Src)`" -map 0:a:$k -vn -sn -c:a aac -b:a $(AacBitrate $ch)k `"$($aParts[$k])`""
+    $proc = Start-Process -FilePath $FF -ArgumentList $argLine -NoNewWindow -PassThru -RedirectStandardError "$($aParts[$k]).err"
+    $null = $proc.Handle   # without a cached handle, ExitCode reads back empty
+    $running += [pscustomobject]@{ K = $k; P = $proc }
+  }
+  foreach ($r in $running) { $r.P.WaitForExit(); if ($r.P.ExitCode -ne 0) { $failed += "track $($r.K) exit $($r.P.ExitCode)" } }
+  if ($failed.Count) {
+    Log "FAIL audio encode: $name -- $($failed -join '; ')"
+    foreach ($r in $running) { if ($r.P.ExitCode -ne 0) { Get-Content "$($aParts[$r.K]).err" -Tail 5 | ForEach-Object { Log "    a$($r.K): $_" } } }
+    Remove-Item (@($vOnly) + $aParts) -Force -ErrorAction SilentlyContinue
+    continue
+  }
+  $jArgs = @('-nostdin','-y','-hide_banner','-v','warning','-i',$vOnly)
+  foreach ($ap in $aParts) { $jArgs += @('-i', $ap) }
+  $jArgs += @('-map','0:v:0')
+  for ($k = 0; $k -lt $aParts.Count; $k++) { $jArgs += @('-map', "$($k + 1):a:0") }
+  $jArgs += @('-c','copy',$va)
+  & $FF @jArgs
   $joinExit = $LASTEXITCODE
-  Remove-Item $vOnly, $aOnly -Force -ErrorAction SilentlyContinue
+  Remove-Item (@($vOnly) + $aParts + @($aParts | ForEach-Object { "$_.err" })) -Force -ErrorAction SilentlyContinue
   if ($joinExit -ne 0) { Log "FAIL video+audio join (exit $joinExit): $name"; continue }
 
   # ---- FRAME-COUNT GATE: the check that would have caught this on day one ----

@@ -71,8 +71,11 @@ looking healthy and doing nothing. **Check, don't assume.**
    stored login prints a Spotify authorize URL in its journal:
 
    ```bash
-   ssh root@<node> 'journalctl -u go-librespot --no-pager -o cat | grep -o "https://accounts.spotify.com[^ \"]*" | tail -1'
+   ssh root@<node> 'journalctl _PID=$(systemctl show -p MainPID --value go-librespot) --no-pager -o cat | grep -o "https://accounts.spotify.com[^ \"]*" | tail -1'
    ```
+
+   Filtering on the running process matters: URLs printed by an earlier
+   process are still in the journal and no longer work.
 
    Open it in any browser and approve. The browser then fails to load
    `http://127.0.0.1:57622/login?code=…`, which is expected: the callback
@@ -130,8 +133,9 @@ takes effect on DietPi's end-of-first-run reboot.)
 ## Knobs (env vars at the top of the script)
 
 - `SNAPSERVER_HOST` (default `10.42.2.37`) · `GLR_VERSION` (`v0.7.4`) ·
-  `ZEROCONF_PORT` (`4070`) · `OAUTH_CALLBACK_PORT` (`57622`) · `SSH_PUBKEY` (defaults to the operator key; extra
-  keys can also be dropped one-per-line in `/boot/authorized_keys` and are merged).
+  `ZEROCONF_PORT` (`4070`) · `OAUTH_CALLBACK_PORT` (`57622`) · `SSH_PUBKEY`
+  (defaults to the operator key; extra keys can also be dropped one-per-line in
+  `/boot/authorized_keys` and are merged).
 
 **Why the key is provisioned:** `kitchen` and `living-room` were both briefly
 reachable by nobody — password auth with a password that had since changed, and

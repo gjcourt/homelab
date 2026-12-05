@@ -58,7 +58,7 @@ row 2 passes, otherwise red with the name of the first failing check
 | Spotify login OK | textfile: count of `INVALID_CREDENTIALS` / `refused zeroconf` / `failed creating new session` in the journal, 15 min | **12-05 Spotify failure** |
 | Spotify Connect answers | textfile: local `GET :4070/?action=getInfo` status | zeroconf server dead |
 | `snapclient` running + connected | systemd + Snapcast server `connected` | client dropped off |
-| Volume applied | Snapcast set % vs ALSA mixer dB (textfile `amixer`) — flag when they disagree for >2 min | **12-05 volume failure** |
+| Volume applied | textfile: the last volume `snapclient` logged (`ServerSettings ... volume: N`) vs the ALSA mixer dB from `amixer` — flag when they disagree for >2 min | **12-05 volume failure** |
 | DAC present | textfile: USB DAC card in `/proc/asound/cards` | DAC unplugged or powered off |
 | Clock synced | `node_timex_sync_status`, `node_timex_offset_seconds` | **living-room −28 s** |
 
@@ -77,7 +77,7 @@ signal (`kitchen` is dual-homed).
 
 ## Alerts
 
-Sent through the existing alert email model (non-paging, `+homelab@`): a box down for 10 min;
+All `severity: warning`, so they go to the existing non-paging warnings email (see the Alertmanager routes in `infra/controllers/kube-prometheus-stack/values.yaml`): a box down for 10 min;
 `go-librespot` or `snapclient` inactive for 5 min; Spotify login failures ≥3 in 15 min;
 volume mismatch for 5 min; DAC missing for 5 min; clock offset >2 s for 15 min; throttling flag
 set. Plus `AudioscopeTextfileStale` so a dead collector is not mistaken for health.
@@ -94,15 +94,24 @@ set. Plus `AudioscopeTextfileStale` so a dead collector is not mistaken for heal
    `localhost:1780` and exports per-client and per-stream gauges. Stock Python image plus a
    ConfigMap script, no new image to build.
 3. **Scrape.** `infra/configs/audioscope/scrapeconfig.yaml` for the three nodes on `:9100`, and
-   a ServiceMonitor for the sidecar. **Verify** first that Prometheus can reach `10.42.4.148`
+   a ServiceMonitor for the sidecar. The sidecar's metrics port needs an ingress rule from
+   `monitoring` in `apps/base/snapcast/networkpolicy.yaml`. **Verify** first that Prometheus can reach `10.42.4.148`
    (Family VLAN, routed through the UCGF). If the firewall blocks it, `office` needs a rule or
    a wired drop, which is George's call.
 4. **Rules + dashboard.** `PrometheusRule` for the alerts; `infra/configs/dashboards/audioscope-cm.yaml`.
    Render it with uirec (read-only token) and fix what reads badly before calling it done.
+   **Volume mapping.** `snapclient`'s hardware mixer is not linear in dB (measured on `kitchen`:
+   50% → −18 dB, 85% → −4 dB), so "disagree" needs the expected dB for a given percent. Derive
+   the curve from the `snapclient` source for the installed version and check it against those
+   two points before writing the rule; until then, alert only on the unambiguous case (Snapcast
+   volume changed and the mixer value did not move within 2 min).
 5. **Runbook.** Add an audioscope section to `docs/operations/apps/snapcast.md`, including
    the 12-05 fix (`systemctl restart go-librespot snapclient`).
 
-Each step is its own PR, staged before production, merged on George's word.
+Each step is its own PR, merged on George's word. Cluster-side steps (2–4) go through staging
+as usual; the staging Snapcast exporter only reads `snapcast-stage` and drives no device. Step 1
+changes physical nodes that only production uses, so it has no staging run: its PR is
+validated with `bash -n` and a dry run on one node, then rolled out node by node.
 
 ## Open questions for George
 

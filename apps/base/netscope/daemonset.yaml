@@ -35,7 +35,7 @@ spec:
         - operator: Exists
       containers:
         - name: agent
-          image: "ghcr.io/gjcourt/netscope:2026-07-26-c14b782@sha256:98cf249f2c5bfb8b855155b0170d82a71251b7e2852ea98c0b351719113a35f8"
+          image: "ghcr.io/gjcourt/netscope:2026-10-01-0fd6fa1@sha256:c6f5c83eb53895e19aabe39610d174273ad15bcf8671e42f8198e0267034e452"
           imagePullPolicy: IfNotPresent
           # NETSCOPE_IFACE intentionally unset — the agent discovers the
           # IPv4 default-route interface at startup from /proc/net/route.

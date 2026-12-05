@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: planned
 last_modified: 2026-12-05
 summary: "audioscope: health metrics, alerts and a Grafana dashboard for the three DietPi audio nodes and the Snapcast server"
 ---

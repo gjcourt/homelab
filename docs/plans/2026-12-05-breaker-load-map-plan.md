@@ -28,7 +28,7 @@ switch**. Every breaker reports `canRemoteOn: true`.
 
 | Positions | Breakers |
 |---|---|
-| 1–8, 10, 12, 14, 16–18, 20, 22–26 | single-pole, 15 A or 20 A, AFCI/GFCI |
+| 1–8, 10, 12, 14, 16–18, 20, 22–24, 26 | single-pole, 15 A or 20 A, AFCI/GFCI |
 | 11 | 2-pole 30 A GFCI (240 V) |
 | 9, 13, 15 | not in the integration (empty, or ordinary breakers; check the panel) |
 | **19** | named "Refridgerator" in the Leviton app; reports **off, 0 W** |
@@ -36,7 +36,8 @@ switch**. Every breaker reports `canRemoteOn: true`.
 | **25** | reports **off, 0 W** |
 
 Positions 19, 21 and 25 read `off` with 0 W although the fridge and the data closet are
-obviously powered, so **those three breakers are not reporting**. The data closet cannot be
+obviously powered, so **those three breakers appear not to be reporting** (unconfirmed; see
+open question 4). The data closet cannot be
 seen by this method at all, and it is excluded from it anyway.
 
 **Levers (loads HA can switch):**
@@ -60,6 +61,11 @@ changed once, with steps of hundreds of watts. `sensor.home_watts` updates every
 either LDATA pushes a breaker only on a large change, or the integration polls breakers
 slowly. A 10 W LED fixture may never show up. Find out before designing the toggle timing,
 and don't fit the experiment to an instrument that can't see the signal.
+
+(Recorded by the /desk orchestrator.) `sensor.home_watts` is not a whole-house reference. At
+the 2026-12-05 survey it read 223 W, exactly the sum of the four non-zero breakers
+(16 + 49 + 79 + 79), so it appears to total the reporting smart breakers only. The data
+closet and any ordinary breakers are outside it.
 
 ## Phases
 
@@ -89,6 +95,12 @@ likely breaker per load, with a confidence. Loads that come out unambiguous are 
   detection floor. Otherwise mark it **unresolved**. No guesses.
 - The script **allowlists** the levers it may call and refuses every other entity and service.
   No `switch.*_breaker`, no `ldata` services, and nothing on position 21.
+- **Confounders.** Automations (the thermostat schedules, any lighting automations) and
+  people can change a lever or another load mid-test. Record every state change on every
+  lever during the window, and use the change's `context` to tell the script's own calls from
+  anything else. Discard and rerun a window that saw an outside change. Keep the thermostat
+  schedules from firing inside a window: schedule around them, or turn them off with
+  George's OK and back on afterwards.
 
 **Phase 3 — record the map.** A table of position → breaker → loads → confidence (history,
 active, or unresolved), plus breakers with no lever found (receptacle-only circuits, which

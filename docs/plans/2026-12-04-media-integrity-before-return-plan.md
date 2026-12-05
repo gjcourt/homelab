@@ -19,9 +19,12 @@ early** and **6 damaged files**, all loaded through this pipeline or before it,
 all with the source disc long since returned. Every one has to be borrowed
 again. Two causes, both silent:
 
-- `transcode.ps1` encoded video and audio in one ffmpeg pass, which cut some
-  audio tracks short. Exit 0, no warning, every gate passed. Fixed in #2046,
-  which also added an audio-length gate.
+- `transcode.ps1` encoded many streams in one ffmpeg pass, which cut some
+  audio tracks short. Exit 0, no warning, every gate passed. #2046 split
+  video from audio and added an audio-length gate; the gate then caught a
+  12-track audio pass still cutting the English DTS at 47:35, and #2056
+  fixed it with one pass per audio track. All four Harry Potter reloads
+  passed on 2026-12-05.
 - Files with large zeroed regions (The Good, the Bad and the Ugly: ~4 GB of
   zeroed 4 MB blocks behind an intact header). A metadata check called it OK.
 

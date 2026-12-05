@@ -5,7 +5,7 @@
 # The container does the Git half (ls-remote, depth-1 fetch, compose discovery);
 # the TrueNAS half runs with hestia's OWN python3 via nsenter (it needs the
 # host's truenas_api_client and docker CLI).
-FROM alpine:3.24
+FROM alpine:3.25
 
 # bash            — deployer.sh
 # git             — ls-remote + shallow fetch (smart HTTP, no REST API)

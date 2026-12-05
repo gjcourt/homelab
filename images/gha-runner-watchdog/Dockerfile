@@ -5,7 +5,7 @@
 # The image is only a launcher. watchdog.py runs with hestia's OWN python3 via
 # nsenter (it needs the host's truenas_api_client and docker CLI), so the image
 # carries the script, bash and nsenter and nothing else.
-FROM alpine:3.24
+FROM alpine:3.25
 
 # bash            — watchdog.sh
 # util-linux-misc — nsenter

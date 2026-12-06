@@ -21,6 +21,7 @@ set -euo pipefail
 SNAPSERVER_HOST="${SNAPSERVER_HOST:-10.42.2.37}"   # snapcast LB VIP
 GLR_VERSION="${GLR_VERSION:-v0.7.4}"               # go-librespot release
 ZEROCONF_PORT="${ZEROCONF_PORT:-4070}"             # pinned (cross-VLAN friendly)
+OAUTH_CALLBACK_PORT="${OAUTH_CALLBACK_PORT:-57622}" # go-librespot sign-in callback (node-local)
 NODE_NAME="$(hostname)"                            # Spotify/Snapcast device name
 # Key installed for root so a node is reachable without a password from first
 # boot. Kitchen and living-room were both briefly UNREACHABLE because they were
@@ -28,7 +29,7 @@ NODE_NAME="$(hostname)"                            # Spotify/Snapcast device nam
 # pulling the SD card. Override with SSH_PUBKEY=..., or drop extra keys in
 # /boot/authorized_keys and they are merged too.
 TOPPINGCTL_REF="${TOPPINGCTL_REF:-main}"           # toppingctl branch/tag to install
-SSH_PUBKEY="${SSH_PUBKEY:-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB2HrdkLmvVbCxAvhKfMVX2raH2WZYN/1iEq75zhIEWL gjcourt@gmail.com}"
+SSH_PUBKEY="${SSH_PUBKEY:-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB2HrdkLmvVbCxAvhKfMVX2raH2WZYN/1iEq75zhIEWL operator}"
 
 log() { echo "[dietpi-audio] $*"; }
 
@@ -300,9 +301,23 @@ device_type: speaker
 audio_backend: alsa
 audio_device: default
 bitrate: 320
+# Two ways in, both kept on purpose:
+#  - zeroconf: anyone on the LAN can pick the room and their app hands its own
+#    login to the node (guests stream from their own accounts).
+#  - interactive: the node also stays signed in to the household account, so
+#    the room is always pickable from that account even when the zeroconf
+#    hand-off fails. Since 2026-12-04 Spotify rejects the login5 step of a
+#    hand-off from the mobile apps (INVALID_CREDENTIALS, go-librespot #458).
+# The stored login lives in state.json, so re-running this script keeps it.
+# A node with no stored login prints a Spotify authorize URL in its journal;
+# see the README "Spotify sign-in" step.
 zeroconf_enabled: true
 zeroconf_port: ${ZEROCONF_PORT}
 zeroconf_backend: builtin
+credentials:
+  type: interactive
+  interactive:
+    callback_port: ${OAUTH_CALLBACK_PORT}
 EOF
 
 cat > /etc/systemd/system/go-librespot.service <<'EOF'
@@ -317,6 +332,9 @@ Environment=HOME=/root
 # not block startup on it (leading '-').
 ExecStartPre=-/usr/local/bin/audio-dmix-refresh
 ExecStart=/usr/local/bin/go-librespot --config_dir /root/.config/go-librespot
+# While it waits for an interactive sign-in, go-librespot ignores SIGTERM, so a
+# restart hung for the default 90 s before systemd killed it (2026-12-05).
+TimeoutStopSec=10
 Restart=always
 RestartSec=5
 [Install]

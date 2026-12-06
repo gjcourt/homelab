@@ -92,10 +92,11 @@ see `scripts/plans-index/`).
 | [2026-05-02-critique-remediation.md](2026-05-02-critique-remediation.md) | 2026-05-04 | IaC hardening — close the 22 findings from the 2026-05-02 critique |
 | [2026-03-14-navidrome-snapcast-mopidy.md](2026-03-14-navidrome-snapcast-mopidy.md) | 2026-06-10 | Navidrome → Mopidy → Snapcast → HifiBerry audio pipeline — draft PR #426 open, not yet on master |
 
-### Planned (30)
+### Planned (31)
 
 | File | Last modified | Summary |
 | :--- | :--- | :--- |
+| [2026-12-05-breaker-load-map-plan.md](2026-12-05-breaker-load-map-plan.md) | 2026-12-05 | Map every Home Assistant-controllable load to its Leviton smart breaker by toggling loads and watching per-breaker power, never touching a breaker |
 | [2026-12-05-audioscope-plan.md](2026-12-05-audioscope-plan.md) | 2026-12-05 | audioscope: health metrics, alerts and a Grafana dashboard for the three DietPi audio nodes and the Snapcast server |
 | [2026-12-04-media-integrity-before-return-plan.md](2026-12-04-media-integrity-before-return-plan.md) | 2026-12-04 | Prove every rip and library copy end to end, and gate SFPL returns on that proof |
 | [2026-11-09-bench-desk-renovate-plan.md](2026-11-09-bench-desk-renovate-plan.md) | 2026-11-09 | Rename agent-desk to bench-desk (Phase A, own PR, zero lost webhooks), then make Renovate PRs a second bench-desk work source: renovate-review and renovate-fix run as bench-cloud tasks, results go back as a sha-bound commit status + held-by-review, renovate-automerge stays the only merger with every 2026-09-28 gate; retire the renovate-review CronJob |

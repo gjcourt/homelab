@@ -223,6 +223,68 @@
       target:
         entity_id: switch.dining_room_chandelier
 
+# ============================================================================
+# Christmas tree
+# ============================================================================
+# George, 2026-12-06: "Set it up similar to the chandelier nightlight, only
+# it's binary". The tree is on the Jasco dining room outlet
+# (switch.dining_room_outlet). At sundown, turn it on if it's off. At the
+# configurable turn-off time + today's random jitter, turn it off.
+# Replaces the "Christmas Tree Nightlight" automation in the Feb 2026 backup
+# (on at 09:00, living room outlet). Turn these off after the season; HA
+# restores their on/off state across restarts.
+#
+# Input helpers:
+#   input_number.christmas_tree_random_offset   — MAX jitter minutes (default 30)
+#   input_number.christmas_tree_offset_today    — today's actual jitter (auto)
+#   input_datetime.christmas_tree_turnoff_time  — base turnoff time (default 23:00)
+#
+# Template sensor:
+#   sensor.christmas_tree_turn_off_time          — base time + today's offset → HH:MM
+
+- alias: "Christmas tree — turn on at sundown"
+  description: "Turn the Christmas tree outlet on at sundown if it's off."
+  trigger:
+    - platform: sun
+      event: sunset
+  condition:
+    - condition: state
+      entity_id: switch.dining_room_outlet
+      state: "off"
+  action:
+    - service: switch.turn_on
+      target:
+        entity_id: switch.dining_room_outlet
+
+- alias: "Christmas tree — pick today's random offset"
+  description: "At midnight and on HA start, choose today's jitter from [0, max]."
+  trigger:
+    - platform: time
+      at: "00:00:01"
+    - platform: homeassistant
+      event: start
+  action:
+    - service: input_number.set_value
+      target:
+        entity_id: input_number.christmas_tree_offset_today
+      data:
+        value: "{{ range(0, states('input_number.christmas_tree_random_offset') | int(30) + 1) | random }}"
+
+- alias: "Christmas tree — turn off"
+  description: "Turn the Christmas tree outlet off at the configured time + today's jitter."
+  trigger:
+    - platform: template
+      value_template: >
+        {{ now().strftime('%H:%M') == states('sensor.christmas_tree_turn_off_time') }}
+  condition:
+    - condition: state
+      entity_id: switch.dining_room_outlet
+      state: "on"
+  action:
+    - service: switch.turn_off
+      target:
+        entity_id: switch.dining_room_outlet
+
 # The Lutron master can report "off" without actually cutting power: on
 # 2026-10-05 the bridge confirmed off at 23:08 but both chandelier LEDs kept
 # talking on Zigbee until ~09:15 the next morning. The two MiBoxer LEDs are on
@@ -726,7 +788,7 @@
 # helper is in the seeded list yet). That matches what `initial:` did on every
 # start before, so nothing set since the previous start survived anyway.
 - alias: "Helpers — seed defaults on a fresh install"
-  description: "On start, write the default of any auto-off, nightlight or thermostat schedule setting that has never been seeded."
+  description: "On start, write the default of any auto-off, nightlight, Christmas tree or thermostat schedule setting that has never been seeded."
   mode: single
   trigger:
     - platform: homeassistant
@@ -746,6 +808,8 @@
           input_number.nightlight_brightness: 6
           input_number.nightlight_random_offset: 30
           input_datetime.nightlight_turnoff_time: "23:00:00"
+          input_number.christmas_tree_random_offset: 30
+          input_datetime.christmas_tree_turnoff_time: "23:00:00"
           # Thermostat schedules: the Feb 2026 backup's values.
           input_number.entry_thermostat_temp: 65
           input_number.hall_landing_evening_temp: 68
@@ -754,10 +818,6 @@
           input_datetime.entry_thermostat_off: "18:30:00"
           input_datetime.hall_landing_thermostat_evening: "18:30:00"
           input_datetime.hall_landing_thermostat_night: "23:30:00"
-          # Christmas tree: the Feb 2026 backup's values.
-          input_datetime.christmas_tree_on: "09:00:00"
-          input_datetime.christmas_tree_off: "23:00:00"
-          input_number.christmas_tree_off_offset: 30
         seeded: "{{ state_attr('sensor.helper_defaults_seeded', 'keys') or [] }}"
         todo: "{{ defaults.keys() | reject('in', seeded) | list }}"
     - condition: template
@@ -791,7 +851,7 @@
 - alias: "Helpers — save settings right after a change"
   description: "Persist auto-off and nightlight settings, and auto-off timer starts and stops, immediately."
   mode: queued
-  # First start seeds 22 helpers at once; each change queues a run.
+  # First start seeds 21 helpers at once; each change queues a run.
   max: 30
   max_exceeded: silent
   trigger:
@@ -809,6 +869,8 @@
         - input_number.nightlight_brightness
         - input_number.nightlight_random_offset
         - input_datetime.nightlight_turnoff_time
+        - input_number.christmas_tree_random_offset
+        - input_datetime.christmas_tree_turnoff_time
         - input_number.entry_thermostat_temp
         - input_number.hall_landing_evening_temp
         - input_number.hall_landing_night_temp
@@ -816,9 +878,6 @@
         - input_datetime.entry_thermostat_off
         - input_datetime.hall_landing_thermostat_evening
         - input_datetime.hall_landing_thermostat_night
-        - input_datetime.christmas_tree_on
-        - input_datetime.christmas_tree_off
-        - input_number.christmas_tree_off_offset
       not_from:
         - unknown
         - unavailable
@@ -1026,63 +1085,3 @@
           {{ states('input_number.hall_landing_evening_temp') | int(68)
              if trigger.id == 'evening'
              else states('input_number.hall_landing_night_temp') | int(66) }}
-
-# ============================================================================
-# Christmas tree schedule
-# ============================================================================
-# Restored from the "Christmas Tree Nightlight" automation in the Feb 2026
-# backup, which drove switch.living_room_outlet. The tree is now on the
-# Jasco dining room outlet (George, 2026-12-06). Behaviour is unchanged:
-# on at input_datetime.christmas_tree_on (only if off), off at
-# input_datetime.christmas_tree_off plus today's random offset (0-59 min,
-# re-rolled at sunrise), so the house doesn't go dark at the same minute
-# every night. Turn this automation off after the season; HA restores
-# its on/off state across restarts.
-- alias: "Christmas tree — schedule"
-  description: "Turn the Christmas tree outlet on in the morning and off at night with a random delay."
-  mode: queued
-  trigger:
-    - platform: time
-      at: input_datetime.christmas_tree_on
-      id: tree_on
-    # now() makes this re-render every minute, so it matches once a day.
-    - platform: template
-      value_template: >-
-        {{ now().strftime('%H:%M') ==
-           (today_at(states('input_datetime.christmas_tree_off'))
-            + timedelta(minutes=states('input_number.christmas_tree_off_offset') | int(0)))
-           .strftime('%H:%M') }}
-      id: tree_off
-    - platform: state
-      entity_id: binary_sensor.day
-      from: "off"
-      to: "on"
-      id: reroll_offset
-  action:
-    - choose:
-        - conditions:
-            - condition: trigger
-              id: tree_on
-            - condition: state
-              entity_id: switch.dining_room_outlet
-              state: "off"
-          sequence:
-            - service: switch.turn_on
-              target:
-                entity_id: switch.dining_room_outlet
-        - conditions:
-            - condition: trigger
-              id: tree_off
-          sequence:
-            - service: switch.turn_off
-              target:
-                entity_id: switch.dining_room_outlet
-        - conditions:
-            - condition: trigger
-              id: reroll_offset
-          sequence:
-            - service: input_number.set_value
-              target:
-                entity_id: input_number.christmas_tree_off_offset
-              data:
-                value: "{{ range(0, 60) | random }}"

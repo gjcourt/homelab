@@ -99,6 +99,16 @@ lovelace:
 # nightlight_offset_today is not seeded: the nightlight priming automation
 # re-rolls it on every start and at midnight.
 input_number:
+  # Christmas tree schedule: today's random delay after the off time.
+  # Re-rolled at sunrise by "Christmas tree — schedule" (automations.yaml).
+  christmas_tree_off_offset:
+    name: Christmas Tree Off Offset
+    min: 0
+    max: 60
+    step: 1
+    unit_of_measurement: min
+    mode: slider
+    icon: mdi:timer-plus
   hall_bathroom_fan_minutes:
     name: Hall Bathroom Fan Timer
     min: 4
@@ -263,6 +273,16 @@ input_datetime:
     name: Nightlight Turn Off Time
     has_date: false
     has_time: true
+  christmas_tree_on:
+    name: Christmas Tree On
+    has_date: false
+    has_time: true
+    icon: mdi:string-lights
+  christmas_tree_off:
+    name: Christmas Tree Off
+    has_date: false
+    has_time: true
+    icon: mdi:lightbulb-off
 
 # Nightlight template sensor — turn-off time = base time + today's offset.
 # Today's offset is held in input_number.nightlight_offset_today (single

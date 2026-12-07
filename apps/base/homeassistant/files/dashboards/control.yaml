@@ -613,7 +613,9 @@ views:
   # we'll have our christmas tree light there too". One section per
   # scheduled light: to add one (e.g. the Christmas tree), add a section
   # here with its cards and a matching section on "Light schedules
-  # settings", in the same pattern as Nightlight.
+  # settings", in the same pattern as Nightlight. Christmas tree added
+  # 2026-12-06 (George: "similar to the chandelier nightlight, only it's
+  # binary").
   sections:
   - type: grid
     column_span: 3
@@ -692,6 +694,41 @@ views:
       tap_action:
         action: more-info
   - type: grid
+    column_span: 3
+    cards:
+    - type: heading
+      heading: Christmas tree
+      heading_style: title
+    - type: custom:mushroom-template-card
+      entity: switch.dining_room_outlet
+      primary: Tree outlet
+      secondary: *switch_status
+      icon: mdi:pine-tree
+      icon_color: *onoff_color
+      tap_action:
+        action: toggle
+      icon_tap_action:
+        action: more-info
+      hold_action:
+        action: more-info
+    - type: custom:mushroom-template-card
+      entity: sensor.christmas_tree_turn_off_time
+      primary: Off tonight
+      secondary: >-
+        {{ 'Not found' if expand(entity) | count == 0 else ('At ' ~ states(entity) if states(entity) not in ['unavailable', 'unknown'] else states(entity) | capitalize) }}
+      icon: mdi:weather-night
+      icon_color: blue
+      tap_action:
+        action: more-info
+    - type: custom:mushroom-template-card
+      entity: input_number.christmas_tree_offset_today
+      primary: Jitter (today)
+      secondary: *number_status
+      icon: mdi:dice-multiple
+      icon_color: blue
+      tap_action:
+        action: more-info
+  - type: grid
     column_span: 1
     cards:
     - type: heading
@@ -699,7 +736,7 @@ views:
       heading_style: title
     - type: custom:mushroom-template-card
       primary: Light schedules settings
-      secondary: Nightlight brightness, turn-off time, jitter
+      secondary: Nightlight and Christmas tree turn-off times, jitter
       icon: mdi:cog-outline
       icon_color: blue
       grid_options:
@@ -745,6 +782,34 @@ views:
         action: more-info
     - type: custom:mushroom-template-card
       entity: input_number.nightlight_random_offset
+      primary: Jitter (max)
+      icon: mdi:shuffle-variant
+      icon_color: blue
+      tap_action:
+        action: more-info
+      features_position: bottom
+      features:
+      - type: numeric-input
+        style: buttons
+  - type: grid
+    column_span: 3
+    cards:
+    - type: heading
+      heading: Christmas tree
+      heading_style: title
+    - type: markdown
+      content: '**How it works:** at sundown, if the dining room outlet is off, turn it on. At the **Turn-Off Time + today''s jitter**, turn it off. Today''s jitter is picked at midnight from 0 to **Jitter (max)**.'
+    - type: custom:mushroom-template-card
+      entity: input_datetime.christmas_tree_turnoff_time
+      primary: Turn-Off Time
+      secondary: >-
+        {{ 'Not found' if expand(entity) | count == 0 else (states(entity)[:5] if states(entity) not in ['unavailable', 'unknown'] else states(entity) | capitalize) }}
+      icon: mdi:clock-outline
+      icon_color: blue
+      tap_action:
+        action: more-info
+    - type: custom:mushroom-template-card
+      entity: input_number.christmas_tree_random_offset
       primary: Jitter (max)
       icon: mdi:shuffle-variant
       icon_color: blue

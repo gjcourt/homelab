@@ -149,6 +149,25 @@ input_number:
     step: 1
     unit_of_measurement: min
     mode: box
+  # Christmas tree: same pattern as the nightlight helpers above (no
+  # brightness — the dining room outlet is on/off). See "Christmas tree"
+  # in automations.yaml.
+  christmas_tree_random_offset:
+    name: Christmas Tree Random Offset (max)
+    min: 0
+    max: 60
+    step: 5
+    unit_of_measurement: min
+    mode: slider
+  christmas_tree_offset_today:
+    # Today's actual jitter. Written at midnight and on HA start by
+    # "Christmas tree — pick today's random offset"; not seeded.
+    name: Christmas Tree Offset (today)
+    min: 0
+    max: 120
+    step: 1
+    unit_of_measurement: min
+    mode: box
   laundry_room_light_minutes:
     name: Laundry Room Light Timer
     min: 4
@@ -263,6 +282,10 @@ input_datetime:
     name: Nightlight Turn Off Time
     has_date: false
     has_time: true
+  christmas_tree_turnoff_time:
+    name: Christmas Tree Turn Off Time
+    has_date: false
+    has_time: true
 
 # Nightlight template sensor — turn-off time = base time + today's offset.
 # Today's offset is held in input_number.nightlight_offset_today (single
@@ -288,6 +311,22 @@ template:
             {% set base_minutes = (ts | int) // 60 %}
           {% endif %}
           {% set offset = states('input_number.nightlight_offset_today') | int(0) %}
+          {% set total_minutes = (base_minutes + offset) % 1440 %}
+          {{ '%02d:%02d' | format(total_minutes // 60, total_minutes % 60) }}
+      # Christmas tree turn-off time: same calculation as the nightlight.
+      - name: "Christmas Tree Turn Off Time"
+        unique_id: christmas_tree_turnoff_time
+        state: >
+          {% set ts = state_attr('input_datetime.christmas_tree_turnoff_time', 'timestamp') %}
+          {% if ts is none %}
+            {% set base_minutes = 23 * 60 %}
+          {% elif ts is string %}
+            {% set base_time = strptime(ts, '%H:%M') %}
+            {% set base_minutes = base_time.hour * 60 + base_time.minute %}
+          {% else %}
+            {% set base_minutes = (ts | int) // 60 %}
+          {% endif %}
+          {% set offset = states('input_number.christmas_tree_offset_today') | int(0) %}
           {% set total_minutes = (base_minutes + offset) % 1440 %}
           {{ '%02d:%02d' | format(total_minutes // 60, total_minutes % 60) }}
       # Summary counters for the Overview landing page (Controls-first layout).

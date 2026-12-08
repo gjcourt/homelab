@@ -15,7 +15,7 @@ spec:
         spec:
           containers:
             - name: renovate
-              image: renovate/renovate@sha256:f4c70585410bf5dde200c00985dd518991257dad21d55e455e071269a0fbe726
+              image: renovate/renovate@sha256:b4ee41f3512641ce605a2d87aa4be6a99761ea01ab93b89fd62445c278544ed7
 
               args:
                 - gjcourt/homelab

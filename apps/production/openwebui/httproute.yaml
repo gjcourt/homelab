@@ -1,10 +1,6 @@
 # LAN-only front door: https://chat.burntbytes.com via the Cilium gateway.
 # NOT published through the Cloudflare tunnel (see
 # apps/production/cloudflare-tunnel/config.yaml) — LAN reachable only.
-# NOT gated by Authelia at the gateway: this route has no ExternalAuth filter,
-# so the one_factor rule in apps/production/authelia/configuration.yaml is
-# dormant and the app's own login is the only layer. See
-# docs/architecture/gateway-auth.md.
 apiVersion: gateway.networking.k8s.io/v1beta1
 kind: HTTPRoute
 metadata:
@@ -24,7 +20,7 @@ spec:
             scheme: https
             statusCode: 301
 ---
-apiVersion: gateway.networking.k8s.io/v1beta1
+apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   name: openwebui-https
@@ -37,6 +33,30 @@ spec:
       namespace: default
       sectionName: https
   rules:
-    - backendRefs:
+    # Authelia gate via Gateway API ExternalAuth (Cilium 1.20), two_factor rule in
+    # apps/production/authelia/configuration.yaml. Same filter as navidrome. Open WebUI
+    # does its own login behind it. See docs/architecture/gateway-auth.md.
+    - filters:
+        - type: ExternalAuth
+          externalAuth:
+            protocol: HTTP
+            backendRef:
+              name: authelia
+              namespace: authelia-prod
+              port: 9091
+            http:
+              # Trailing slash required (see gateway-auth.md).
+              path: /api/authz/ext-authz/
+              allowedHeaders:
+                - cookie
+                - x-forwarded-proto
+                - x-forwarded-for
+                - accept
+              allowedResponseHeaders:
+                - remote-user
+                - remote-groups
+                - remote-name
+                - remote-email
+      backendRefs:
         - name: openwebui
           port: 8080

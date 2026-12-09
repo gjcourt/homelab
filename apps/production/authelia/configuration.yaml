@@ -29,6 +29,10 @@ access_control:
       policy: bypass
       resources:
         - "^/api/edgar/health$"
+    - domain: "chat.burntbytes.com"
+      policy: bypass
+      resources:
+        - "^/health$"
     # Every hostname that routes to Navidrome gets a one_factor rule. The gated
     # route sets Remote-User for Navidrome's SSO; /rest and /auth are ungated
     # (apps/production/navidrome/httproute.yaml).
@@ -42,10 +46,11 @@ access_control:
       policy: one_factor
     - domain: "finance.burntbytes.com"
       policy: one_factor
-    # Open WebUI (chat.burntbytes.com) fronts a funded Anthropic API key, so the
-    # gateway must authenticate every request before it reaches the pod.
+    # Open WebUI (chat.burntbytes.com) runs bench agents that can write code, so
+    # it needs 2FA (chat plan decision 1, #2068). Gated by the ExternalAuth
+    # filter in apps/production/openwebui/httproute.yaml.
     - domain: "chat.burntbytes.com"
-      policy: one_factor
+      policy: two_factor
     # plane-mobile does its own OIDC sign-in (client plane-mobile below) and
     # enforces it on /api/*; the static shell (/, manifest.webmanifest,
     # sw.js, /static/) is public by design (George, 2026-10-26). Explicit

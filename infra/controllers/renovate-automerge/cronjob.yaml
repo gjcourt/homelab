@@ -16,7 +16,7 @@ spec:
         spec:
           containers:
             - name: automerge
-              image: python:3.15-slim@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+              image: python:3.15-slim@sha256:61aca6f3a67d6b3f77996c9fc0e370163fa6402857657f6de7f014ec681a66e9
               command: ["python3", "/scripts/automerge.py"]
               env:
                 - name: GITHUB_TOKEN

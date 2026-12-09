@@ -4,6 +4,11 @@ namespace: openwebui-stage
 resources:
   - ../../base/openwebui/
   - httproute.yaml
+  # openwebui-anthropic (OPENAI_API_KEY = bench-chat-stage's client key,
+  # FORWARD_USER_INFO_HEADER_JWT_SECRET, WEBUI_SECRET_KEY): SOPS-encrypted by
+  # the operator from secret-anthropic.yaml.example, then listed here. Until
+  # then the deployment's optional secretRef finds nothing and Open WebUI
+  # starts without a backend key, as staging has run since 2026-09.
 
 labels:
   - pairs:
@@ -19,7 +24,8 @@ patches:
       - op: replace
         path: /metadata/name
         value: openwebui-stage
-  # Chat backend: this environment's llmux only.
+  # Chat backend: this environment's bench-chat (stub mode) only, not llmux
+  # (chat bench plan, phase 2). Production stays on llmux until phase 5.
   - target:
       kind: ConfigMap
       name: openwebui-env
@@ -29,7 +35,52 @@ patches:
         value: http://llmux.llmux.svc.cluster.local:8080/v1
       - op: replace
         path: /data/OPENAI_API_BASE_URL
-        value: http://llmux.llmux-stage.svc.cluster.local:8080/v1
+        value: http://bench-chat.bench-chat-stage.svc.cluster.local:8080/v1
+      # bench-chat lists bench-opus, bench-sonnet and bench-task. A new chat
+      # starts on Sonnet ("Models").
+      - op: test
+        path: /data/DEFAULT_MODELS
+        value: claude-sonnet-5
+      - op: replace
+        path: /data/DEFAULT_MODELS
+        value: bench-sonnet
+      # Background tasks go to the decoy, which bench-chat answers locally
+      # without running claude. It must be in the model list, or Open WebUI
+      # falls back to the chat's own model and would wake the agent.
+      - op: test
+        path: /data/TASK_MODEL_EXTERNAL
+        value: claude-haiku-4-5
+      - op: replace
+        path: /data/TASK_MODEL_EXTERNAL
+        value: bench-task
+      # Send X-OpenWebUI-Chat-Id and the user headers. With
+      # FORWARD_USER_INFO_HEADER_JWT_SECRET set (from the openwebui-anthropic
+      # Secret), the user headers become one signed X-OpenWebUI-User-Jwt,
+      # which bench-chat verifies (Open WebUI v0.11.4 utils/headers.py).
+      - op: add
+        path: /data/ENABLE_FORWARD_USER_INFO_HEADERS
+        value: "True"
+      # Background tasks off ("Background tasks"): no background request
+      # may start or resume an agent. Titles fall back to the first message.
+      # ENABLE_PERSISTENT_CONFIG is "False", so these win on every boot.
+      - op: add
+        path: /data/ENABLE_TITLE_GENERATION
+        value: "False"
+      - op: add
+        path: /data/ENABLE_TAGS_GENERATION
+        value: "False"
+      - op: add
+        path: /data/ENABLE_FOLLOW_UP_GENERATION
+        value: "False"
+      - op: add
+        path: /data/ENABLE_SEARCH_QUERY_GENERATION
+        value: "False"
+      - op: add
+        path: /data/ENABLE_RETRIEVAL_QUERY_GENERATION
+        value: "False"
+      - op: add
+        path: /data/ENABLE_AUTOCOMPLETE_GENERATION
+        value: "False"
   - target:
       kind: CiliumNetworkPolicy
       name: openwebui
@@ -39,4 +90,25 @@ patches:
         value: llmux
       - op: replace
         path: /spec/egress/0/toEndpoints/0/matchLabels/k8s:io.kubernetes.pod.namespace
-        value: llmux-stage
+        value: bench-chat-stage
+      - op: test
+        path: /spec/egress/0/toEndpoints/0/matchLabels/app
+        value: llmux
+      - op: replace
+        path: /spec/egress/0/toEndpoints/0/matchLabels/app
+        value: bench-chat
+      - op: replace
+        path: /spec/description
+        value: "Gateway ingress + kubelet probes; egress to DNS, bench-chat-stage, and HTTPS."
+  # Env is read at startup only: roll the pod for the ConfigMap and Secret
+  # changes above. Staging-only, so production's revision is untouched.
+  - target:
+      kind: Deployment
+      name: openwebui
+    patch: |
+      - op: test
+        path: /spec/template/metadata/annotations/homelab.burntbytes.com~1config-revision
+        value: 2026-09-25-llmux-client-key
+      - op: replace
+        path: /spec/template/metadata/annotations/homelab.burntbytes.com~1config-revision
+        value: 2026-12-09-stage-bench-chat

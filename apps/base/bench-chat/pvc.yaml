@@ -1,0 +1,23 @@
+# The bridge's data volume (chat bench plan, "Workspace and persistence"):
+#
+#   /data/bench-chat.db          the session map (SQLite)
+#   /data/chats/<user>/<chat>/   each chat's cwd; repos are cloned here
+#   /data/tmp/                   scratch, and the readiness probe's write
+#   /data/home/                  $HOME: ~/.claude (transcripts under
+#                                projects/), ~/.claude.json, Go/npm caches
+#
+# xfs: workspaces and caches grow, and only the xfs classes expand online
+# here (infra/controllers/democratic-csi). Retain, as for bench-console.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bench-chat-data
+  namespace: bench-chat
+  labels:
+    app: bench-chat
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: truenas-iscsi-xfs
+  resources:
+    requests:
+      storage: 20Gi

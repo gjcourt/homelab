@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bench-chat
+  labels:
+    app: bench-chat
+    # No `http-ingress` label: bench-chat is not exposed through the Gateway.
+    # Its only client is Open WebUI, in-cluster (see networkpolicy.yaml).
+    #
+    # Opt into the default-deny CCNP in infra/configs/network-policies/;
+    # networkpolicy.yaml also turns default-deny on for itself, so the
+    # bridge is denied by default even where the CCNP doesn't select it.
+    network-policies: enforced
+    # Agents run arbitrary code; nothing here may run privileged or as root
+    # (as bench-cloud).
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

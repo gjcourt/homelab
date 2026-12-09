@@ -1,0 +1,12 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: bench-chat
+  namespace: bench-chat
+  labels:
+    app: bench-chat
+spec:
+  maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: bench-chat

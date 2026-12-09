@@ -121,24 +121,32 @@ func (l *limiter) releaseLocked() {
 	l.notifyLocked()
 }
 
+// Lock holders, so a refused message can say why.
+const (
+	lockTurn    = "turn"
+	lockCleanup = "cleanup"
+)
+
 // chatLocks allows one turn per chat. A held lock covers the queue wait too,
 // so a second message to a queued chat is refused rather than queued twice.
+// TTL cleanup takes the same lock.
 type chatLocks struct {
 	mu   sync.Mutex
-	held map[string]bool
+	held map[string]string
 }
 
-func (c *chatLocks) tryLock(key string) bool {
+// tryLock takes key for holder, or reports who holds it.
+func (c *chatLocks) tryLock(key, holder string) (bool, string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.held == nil {
-		c.held = map[string]bool{}
+		c.held = map[string]string{}
 	}
-	if c.held[key] {
-		return false
+	if h, ok := c.held[key]; ok {
+		return false, h
 	}
-	c.held[key] = true
-	return true
+	c.held[key] = holder
+	return true, ""
 }
 
 func (c *chatLocks) unlock(key string) {

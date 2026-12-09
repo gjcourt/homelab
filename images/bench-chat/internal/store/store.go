@@ -203,9 +203,11 @@ func (s *Store) Idle(ctx context.Context, cutoff time.Time) ([]Session, error) {
 	return out, rows.Err()
 }
 
-// Tombstone ends a current session after TTL cleanup.
-func (s *Store) Tombstone(ctx context.Context, sessionID string, now time.Time) error {
-	return s.exec1(ctx, "UPDATE sessions SET state = ?, ended_at = ? WHERE session_id = ? AND state IN ('idle','interrupted')", StateTombstoned, now.Unix(), sessionID)
+// Tombstone ends a current session after TTL cleanup, only if it is still
+// idle and was last used before cutoff.
+func (s *Store) Tombstone(ctx context.Context, sessionID string, cutoff, now time.Time) error {
+	return s.exec1(ctx, "UPDATE sessions SET state = ?, ended_at = ? WHERE session_id = ? AND state IN ('idle','interrupted') AND last_used < ?",
+		StateTombstoned, now.Unix(), sessionID, cutoff.Unix())
 }
 
 // HasHistory reports whether the chat ever had a session, current or not.

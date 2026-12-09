@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/gjcourt/homelab/images/bench-chat/internal/claudestream"
@@ -18,8 +19,6 @@ import (
 // <SyncDest>chats/<user-hash>/<chat-id>/ (hestia-inbox:, rrsync-confined to
 // agent-inbox) after every turn, beside a meta.json naming the session. If
 // the volume is lost, a chat's next message restores its session from there.
-
-const syncTimeout = 2 * time.Minute
 
 type recordMeta struct {
 	SessionID string    `json:"session_id"`
@@ -41,11 +40,23 @@ func (s *Server) remote(path string) string {
 	return d + path
 }
 
+// rsyncSSH bounds a stuck connection to hestia: no prompts, a connect
+// timeout, and keep-alives that notice a dead peer.
+const rsyncSSH = "ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
+
+// rsync runs one rsync with a hard deadline. It runs in its own process
+// group, and the deadline kills the whole group: killing rsync alone leaves
+// its ssh child holding the output pipe, and the call (and syncMu) would
+// hang forever.
 func (s *Server) rsync(ctx context.Context, args ...string) error {
-	ctx, cancel := context.WithTimeout(ctx, syncTimeout)
+	ctx, cancel := context.WithTimeout(ctx, s.cfg.SyncTimeout)
 	defer cancel()
+	args = append([]string{"--timeout=60", "-e", rsyncSSH}, args...)
 	cmd := exec.CommandContext(ctx, s.cfg.Rsync, args...)
 	cmd.Env = s.childEnv()
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 5 * time.Second
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return errors.New(strings.TrimSpace(err.Error() + ": " + lastLine(string(out))))

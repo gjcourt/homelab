@@ -24,6 +24,12 @@ import (
 // The test binary doubles as the stub claude: the bridge runs os.Args[0]
 // with BENCH_CHAT_TEST_STUB=1, and TestMain hands over to stub.Main.
 func TestMain(m *testing.M) {
+	switch os.Getenv("BENCH_CHAT_TEST_MODE") {
+	case "setsid":
+		os.Exit(fakeSetsid())
+	case "flood":
+		os.Exit(fakeFlood())
+	}
 	if os.Getenv("BENCH_CHAT_TEST_STUB") == "1" {
 		os.Exit(stub.Main(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 	}

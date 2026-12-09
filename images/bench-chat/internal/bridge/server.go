@@ -35,9 +35,10 @@ type Server struct {
 	log   *slog.Logger
 	now   func() time.Time
 
-	turns  sync.WaitGroup // running handlers, for shutdown
-	bg     sync.WaitGroup // record syncs
-	syncMu sync.Mutex
+	turns   sync.WaitGroup // running handlers, for shutdown
+	bg      sync.WaitGroup // record syncs
+	cleanup sync.WaitGroup // the cleanup loop
+	syncMu  sync.Mutex
 }
 
 // New opens the session map and marks turns a previous process left running
@@ -80,9 +81,11 @@ func (c Config) workdir(userHash, chatID string) string {
 	return filepath.Join(c.chatsDir(), userHash, chatID)
 }
 
-// Close waits for running turns and record syncs, then closes the map.
+// Close waits for running turns, record syncs and the cleanup loop (stop it
+// by cancelling its context first), then closes the map.
 func (s *Server) Close() error {
 	s.turns.Wait()
+	s.cleanup.Wait()
 	s.bg.Wait()
 	return s.store.Close()
 }
@@ -190,7 +193,7 @@ func (s *Server) task(w http.ResponseWriter, req completionRequest) {
 	const content = "{}"
 	id := "chatcmpl-" + randomHex(12)
 	if req.Stream {
-		out := newSSE(w, id, ModelTask, s.now(), nil)
+		out := newSSE(w, id, ModelTask, s.now(), s.cfg.WriteTimeout, nil)
 		_ = out.begin()
 		_ = out.Content(content)
 		out.finish(&wireUsage{})

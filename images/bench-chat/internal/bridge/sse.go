@@ -15,6 +15,8 @@ type sseWriter struct {
 	mu       sync.Mutex
 	w        http.ResponseWriter
 	flusher  http.Flusher
+	rc       *http.ResponseController
+	timeout  time.Duration // per-write deadline; 0 = none
 	id       string
 	model    string
 	created  int64
@@ -27,9 +29,10 @@ type sseWriter struct {
 	stopOnce sync.Once
 }
 
-func newSSE(w http.ResponseWriter, id, model string, now time.Time, onBroken func()) *sseWriter {
+func newSSE(w http.ResponseWriter, id, model string, now time.Time, writeTimeout time.Duration, onBroken func()) *sseWriter {
 	f, _ := w.(http.Flusher)
-	return &sseWriter{w: w, flusher: f, id: id, model: model, created: now.Unix(), onBroken: onBroken, stop: make(chan struct{})}
+	return &sseWriter{w: w, flusher: f, rc: http.NewResponseController(w), timeout: writeTimeout,
+		id: id, model: model, created: now.Unix(), onBroken: onBroken, stop: make(chan struct{})}
 }
 
 type delta struct {
@@ -72,6 +75,11 @@ func (s *sseWriter) raw(b string) error {
 		h.Set("Cache-Control", "no-cache")
 		h.Set("X-Accel-Buffering", "no")
 		s.w.WriteHeader(http.StatusOK)
+	}
+	// A client that stops reading must not hold the lock (and the turn)
+	// forever: past the deadline the write fails and the client counts as gone.
+	if s.timeout > 0 {
+		_ = s.rc.SetWriteDeadline(time.Now().Add(s.timeout))
 	}
 	if _, err := fmt.Fprint(s.w, b); err != nil {
 		s.broken = true

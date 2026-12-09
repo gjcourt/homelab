@@ -67,7 +67,7 @@ func serve() error {
 			}
 		}()
 	}
-	go srv.RunCleanup(ctx)
+	srv.StartCleanup(ctx)
 
 	select {
 	case <-ctx.Done():
@@ -78,6 +78,7 @@ func serve() error {
 	// on the next message.
 	sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
+	stop() // ends the cleanup loop, which Close waits for
 	_ = api.Shutdown(sctx)
 	_ = api.Close()
 	_ = met.Close()

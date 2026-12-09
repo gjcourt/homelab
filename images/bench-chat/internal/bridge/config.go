@@ -54,6 +54,8 @@ type Config struct {
 	MaxTurns        int
 	KillGrace       time.Duration
 	Keepalive       time.Duration
+	WriteTimeout    time.Duration // one SSE write to a client that isn't reading
+	SyncTimeout     time.Duration // one rsync run
 	TTL             time.Duration
 	CleanupInterval time.Duration
 
@@ -87,6 +89,8 @@ func Defaults() Config {
 		MaxTurns:        200,
 		KillGrace:       10 * time.Second,
 		Keepalive:       15 * time.Second,
+		WriteTimeout:    30 * time.Second,
+		SyncTimeout:     2 * time.Minute,
 		TTL:             30 * 24 * time.Hour,
 		CleanupInterval: time.Hour,
 		AllowedTools:    DefaultAllowedTools,
@@ -110,6 +114,7 @@ func Defaults() Config {
 //	BENCH_CHAT_QUEUE_TIMEOUT, BENCH_CHAT_TURN_TIMEOUT  10m, 30m
 //	BENCH_CHAT_MAX_TURNS                            200 (claude --max-turns)
 //	BENCH_CHAT_KILL_GRACE, BENCH_CHAT_KEEPALIVE     10s, 15s
+//	BENCH_CHAT_WRITE_TIMEOUT, BENCH_CHAT_SYNC_TIMEOUT  30s, 2m
 //	BENCH_CHAT_TTL, BENCH_CHAT_CLEANUP_INTERVAL     720h, 1h
 //	BENCH_CHAT_ALLOWED_TOOLS                        space-separated; bench-task's list
 //	BENCH_CHAT_SYSTEM_PROMPT                        appended system prompt
@@ -170,6 +175,8 @@ func FromEnv() (Config, error) {
 	dur("BENCH_CHAT_TURN_TIMEOUT", &c.TurnTimeout)
 	dur("BENCH_CHAT_KILL_GRACE", &c.KillGrace)
 	dur("BENCH_CHAT_KEEPALIVE", &c.Keepalive)
+	dur("BENCH_CHAT_WRITE_TIMEOUT", &c.WriteTimeout)
+	dur("BENCH_CHAT_SYNC_TIMEOUT", &c.SyncTimeout)
 	dur("BENCH_CHAT_TTL", &c.TTL)
 	dur("BENCH_CHAT_CLEANUP_INTERVAL", &c.CleanupInterval)
 	if v := os.Getenv("BENCH_CHAT_ALLOWED_TOOLS"); v != "" {

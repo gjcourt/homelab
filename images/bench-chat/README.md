@@ -26,7 +26,9 @@ every chat is a Claude Code session. Plan:
 - **Divergence.** The map keeps a hash of each user message the session has seen.
   If the history Open WebUI sends no longer starts with those (an edit, a
   regenerate), the turn starts a new session seeded with the visible history and
-  says so; the old row stays, superseded.
+  says so; the old row stays, superseded. The hash ignores the RAG template
+  Open WebUI wraps around the newest message when a turn has sources (files,
+  web search); the agent still gets the wrapped text.
 - **Model switch.** A request naming the other chat model runs on the stored one,
   and the reply starts with "This chat runs on Sonnet; start a new chat to use
   Opus." (or the reverse).
@@ -35,9 +37,12 @@ every chat is a Claude Code session. Plan:
   `result` event becomes `usage`. An SSE comment (`: keepalive`) goes out whenever
   nothing was sent for 15 s.
 - **Limits.** 3 turns at once across all chats, 1 per chat (a second is refused);
-  a turn over the cap waits, says `Queued: N turns ahead`, and gives up after
-  10 min. Each turn has a 30 min wall clock and `--max-turns`. A cap or a closed
-  stream sends SIGINT, SIGTERM, then SIGKILL to the turn's process group. A usage
+  a turn over the cap waits, says its place in line, and gives up after
+  10 min. While TTL cleanup archives a chat, a message to it is refused with a
+  try-again-in-a-minute message. Each turn has a 30 min wall clock and `--max-turns`. A cap or a closed
+  stream sends SIGINT, SIGTERM, then SIGKILL to the turn's process group, even
+  while a write to a stalled client is blocked (each SSE write has a 30 s
+  deadline, `BENCH_CHAT_WRITE_TIMEOUT`). A usage
   limit is streamed as Claude Code words it.
 - **Restarts.** Turns left running are marked interrupted at startup; the next
   message resumes with a notice. If the CLI no longer has a session the map
@@ -47,7 +52,11 @@ every chat is a Claude Code session. Plan:
   if they reached the record.
 - **Record.** After each turn the chat's transcripts and a `meta.json` go to
   `<BENCH_CHAT_SYNC_DEST>chats/<user-hash>/<chat-id>/` with rsync. Off unless
-  `BENCH_CHAT_SYNC_DEST` is set and the `BENCH_CHAT_SYNC_KEY` file exists. With
+  `BENCH_CHAT_SYNC_DEST` is set and the `BENCH_CHAT_SYNC_KEY` file exists; that
+  file only switches the sync on, and the ssh config's `IdentityFile` supplies
+  the key. Each rsync runs in its own process group under
+  `BENCH_CHAT_SYNC_TIMEOUT` (2 min), with `--timeout=60` and ssh connect and
+  keep-alive timeouts. With
   it on, a chat with history but no row (a lost volume) is restored from there.
 - **Logs.** One JSON line per turn: user hash, chat id, session id, model, start,
   duration, exit reason (`ok`, `capped`, `stopped`, `error`, `limit`), tool calls,

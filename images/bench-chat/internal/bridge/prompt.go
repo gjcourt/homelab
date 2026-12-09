@@ -22,10 +22,19 @@ type completionRequest struct {
 
 // text returns a message's text and whether non-text parts (images, files)
 // were dropped.
-func (m message) text() (string, bool) {
+func (m message) text() (string, bool) { return m.textWith(func(s string) string { return s }) }
+
+// canonicalText is the text as Open WebUI stores it: without the RAG
+// wrapper it adds, to the newest message only, when the turn has sources.
+func (m message) canonicalText() string {
+	t, _ := m.textWith(stripRAG)
+	return t
+}
+
+func (m message) textWith(part func(string) string) (string, bool) {
 	var s string
 	if err := json.Unmarshal(m.Content, &s); err == nil {
-		return s, false
+		return part(s), false
 	}
 	var parts []struct {
 		Type string `json:"type"`
@@ -44,9 +53,33 @@ func (m message) text() (string, bool) {
 		if b.Len() > 0 {
 			b.WriteString("\n\n")
 		}
-		b.WriteString(p.Text)
+		b.WriteString(part(p.Text))
 	}
 	return b.String(), dropped
+}
+
+// Open WebUI v0.11.4 (utils/middleware.py, the RAG branch) rewrites the
+// newest user message of a turn with sources (files, web search) as
+// add_or_update_user_message(rag_template(...), append=False): the filled-in
+// template, a newline, then the message. The chat stores the plain message,
+// so the next turn would see a different hash. The default template
+// (config.py DEFAULT_RAG_TEMPLATE) starts "### Task:" and ends with
+// "<context>\n{{CONTEXT}}\n</context>\n"; the message follows its last
+// "</context>" line. A user message that itself starts "### Task:" and
+// contains such a line is misread; that is accepted.
+const (
+	ragStart = "### Task:\n"
+	ragEnd   = "\n</context>\n\n"
+)
+
+func stripRAG(s string) string {
+	if !strings.HasPrefix(s, ragStart) || !strings.Contains(s, "\n<context>\n") {
+		return s
+	}
+	if i := strings.LastIndex(s, ragEnd); i >= 0 {
+		return s[i+len(ragEnd):]
+	}
+	return s
 }
 
 // hashText is the per-message hash kept in the session map. Only user
@@ -63,8 +96,7 @@ func userHashes(msgs []message) []string {
 	var out []string
 	for _, m := range msgs {
 		if m.Role == "user" {
-			t, _ := m.text()
-			out = append(out, hashText(t))
+			out = append(out, hashText(m.canonicalText()))
 		}
 	}
 	return out

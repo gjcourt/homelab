@@ -66,7 +66,7 @@ type plan struct {
 func (s *Server) turn(w http.ResponseWriter, r *http.Request, user auth.User, req completionRequest) {
 	ctx, cancel := context.WithCancelCause(r.Context())
 	defer cancel(nil)
-	out := newSSE(w, "chatcmpl-"+randomHex(12), req.Model, s.now(), func() { cancel(errClientGone) })
+	out := newSSE(w, "chatcmpl-"+randomHex(12), req.Model, s.now(), s.cfg.WriteTimeout, func() { cancel(errClientGone) })
 	chatID := r.Header.Get(s.cfg.ChatIDHeader)
 	uk := userKey(user.Sub)
 
@@ -101,7 +101,11 @@ func (s *Server) turn(w http.ResponseWriter, r *http.Request, user auth.User, re
 	}
 
 	key := uk + "/" + chatID
-	if !s.chats.tryLock(key) {
+	if ok, holder := s.chats.tryLock(key, lockTurn); !ok {
+		if holder == lockCleanup {
+			refuse("archiving", "This chat has been idle for a long time and is being archived right now. Try again in a minute.")
+			return
+		}
 		refuse("busy", "A turn is still running in this chat. Wait for it to finish, or press stop, then send again.")
 		return
 	}
@@ -112,11 +116,7 @@ func (s *Server) turn(w http.ResponseWriter, r *http.Request, user auth.User, re
 	defer out.close()
 
 	err := s.lim.acquire(ctx, s.cfg.QueueTimeout, func(ahead int) {
-		turns := "turns"
-		if ahead == 1 {
-			turns = "turn"
-		}
-		_ = out.Reasoning(fmt.Sprintf("Queued: %d %s ahead; all %d turn slots are busy.\n", ahead, turns, s.cfg.MaxConcurrent))
+		_ = out.Reasoning(fmt.Sprintf("Queued: number %d in line; all %d turn slots are busy.\n", ahead+1, s.cfg.MaxConcurrent))
 	})
 	if err != nil {
 		if errors.Is(err, ErrQueueTimeout) {
@@ -391,8 +391,18 @@ func (s *Server) run(ctx context.Context, out *sseWriter, p plan, cwd string) ru
 		waitErr = cmd.Wait()
 		close(exited)
 	}()
+	// The cap and the stop button act on the process directly, not through
+	// the read loop below: that loop can be stuck in a write to a client that
+	// stopped reading, and claude then blocks on its own stdout.
+	go func() {
+		select {
+		case <-turnCtx.Done():
+			s.stop(pgid, exited)
+		case <-exited:
+		}
+	}()
 
-	done := turnCtx.Done()
+	procExited := exited
 	var drain <-chan time.Time
 	streamOK := true
 	for lines != nil {
@@ -405,28 +415,27 @@ func (s *Server) run(ctx context.Context, out *sseWriter, p plan, cwd string) ru
 			if streamOK && res.tr.Line(b) != nil {
 				streamOK = false // the client is gone; onBroken cancels ctx
 			}
-		case <-exited:
-			exited = nil
+		case <-procExited:
+			procExited = nil
 			// Whatever the agent left running in its group goes with it.
 			_ = syscall.Kill(-pgid, syscall.SIGKILL)
-			drain = time.After(5 * time.Second)
+			drain = time.After(drainTimeout)
 		case <-drain:
-			// A straggler outside the group still holds stdout: stop reading.
+			// A straggler outside the group (setsid) still holds stdout:
+			// stop reading. stderr gets the same treatment below.
 			_ = pr.Close()
 			drain = nil
-		case <-done:
-			done = nil
-			if exited != nil {
-				go s.stop(pgid, exited)
-			}
 		}
 	}
-	if exited != nil {
-		<-exited
-		_ = syscall.Kill(-pgid, syscall.SIGKILL)
-	}
+	<-exited
+	_ = syscall.Kill(-pgid, syscall.SIGKILL)
 	_ = pr.Close()
-	<-stderrDone
+	select {
+	case <-stderrDone:
+	case <-time.After(drainTimeout):
+		_ = er.Close() // unblocks the reader
+		<-stderrDone
+	}
 	_ = er.Close()
 
 	res.exitCode = cmd.ProcessState.ExitCode()
@@ -454,6 +463,10 @@ func (s *Server) run(ctx context.Context, out *sseWriter, p plan, cwd string) ru
 	}
 	return res
 }
+
+// drainTimeout bounds how long a turn waits, after claude exits, for output
+// pipes that something outside its process group still holds open.
+var drainTimeout = 5 * time.Second
 
 // stop ends a turn's process group: SIGINT, then SIGTERM, then SIGKILL, a
 // grace period apart, until the CLI has exited.

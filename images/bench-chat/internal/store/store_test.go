@@ -67,7 +67,12 @@ func TestLifecycle(t *testing.T) {
 	if err != nil || len(idle) != 1 || idle[0].SessionID != "s2" {
 		t.Fatalf("idle: %+v %v", idle, err)
 	}
-	if err := s.Tombstone(ctx, "s2", t0.Add(6*time.Minute)); err != nil {
+	// Used at t0+4m: a cutoff at or before that must not tombstone it (a
+	// turn ran after cleanup's snapshot).
+	if err := s.Tombstone(ctx, "s2", t0.Add(4*time.Minute), t0.Add(6*time.Minute)); err == nil {
+		t.Fatal("tombstoned a session used after the cutoff")
+	}
+	if err := s.Tombstone(ctx, "s2", t0.Add(5*time.Minute), t0.Add(6*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Current(ctx, "u", "c"); !errors.Is(err, ErrNotFound) {

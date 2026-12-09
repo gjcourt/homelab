@@ -332,7 +332,7 @@ func TestConcurrencyCaps(t *testing.T) {
 		t.Errorf("second turn in a running chat: %q", r.content)
 	}
 	r := h.chat(req{user: "alice", chat: "fourth", msgs: []msg{u("x")}})
-	if !strings.HasPrefix(r.reasoning, "Queued: 0 turns ahead; all 3 turn slots are busy.") {
+	if !strings.HasPrefix(r.reasoning, "Queued: number 1 in line; all 3 turn slots are busy.") {
 		t.Errorf("queued reasoning: %q", r.reasoning)
 	}
 	if !strings.HasPrefix(r.content, "Still queued after 2s") {

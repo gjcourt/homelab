@@ -42,7 +42,7 @@ type User struct {
 
 // Verifier checks client keys and user JWTs.
 type Verifier struct {
-	keys   [][]byte
+	keys   [][32]byte // SHA-256 of each key
 	secret []byte
 	leeway time.Duration
 	now    func() time.Time
@@ -54,7 +54,7 @@ func NewVerifier(keys []string, secret string) *Verifier {
 	v := &Verifier{secret: []byte(strings.TrimSpace(secret)), leeway: 10 * time.Second, now: time.Now}
 	for _, k := range keys {
 		if k = strings.TrimSpace(k); k != "" {
-			v.keys = append(v.keys, []byte(k))
+			v.keys = append(v.keys, sha256.Sum256([]byte(k)))
 		}
 	}
 	return v
@@ -67,16 +67,17 @@ func (v *Verifier) WithClock(now func() time.Time) *Verifier {
 }
 
 // ClientKey reports whether the Authorization header carries an accepted key.
-// Every key is compared, in constant time, so timing says nothing about which.
+// Digests are compared, every one in constant time, so timing reveals neither
+// which key matched nor any key's length.
 func (v *Verifier) ClientKey(authorization string) bool {
 	tok, ok := strings.CutPrefix(authorization, "Bearer ")
 	if !ok || len(v.keys) == 0 {
 		return false
 	}
-	got := []byte(strings.TrimSpace(tok))
+	got := sha256.Sum256([]byte(strings.TrimSpace(tok)))
 	match := 0
 	for _, k := range v.keys {
-		match |= subtle.ConstantTimeCompare(got, k)
+		match |= subtle.ConstantTimeCompare(got[:], k[:])
 	}
 	return match == 1
 }

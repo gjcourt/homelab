@@ -1,7 +1,7 @@
 ---
 status: planned
 last_modified: 2026-12-08
-summary: "chat.burntbytes.com (Open WebUI) on bench agents: one Claude Code session per chat, bench-only models, Authelia two_factor"
+summary: "chat.burntbytes.com (Open WebUI) on bench agents: one Claude Code session per chat, bench-only models, two_factor + Authelia SSO"
 ---
 
 # chat.burntbytes.com on bench agents: one agent session per chat
@@ -31,6 +31,22 @@ and the acceptance tests.
 
 This is personal use of George's subscription, by his own household, through his own homelab. No
 one outside the household gets an account. Signup stays off (`ENABLE_SIGNUP: "False"`).
+
+### His answers to the plan's open questions (George, 2026-12-08)
+
+He answered the six questions from the first draft of this plan by multiple choice. Each answer is
+recorded below by the label of the option he chose, followed by what the plan now does.
+
+- **Q1, who may use chat agents: "All accounts, shared pod".** Every Open WebUI account gets chat agents
+  at launch, in the one shared bridge pod. There is no allowlist. The risk accepted with this
+  answer is stated in [Users and isolation](#users-and-isolation).
+- **Q2, limits: "3 at once, 30 min, 30 days".** At most 3 turns at once and 1 per chat, 30 min per turn,
+  and a 30-day idle TTL per chat. Revisit after a week of use.
+- **Q3, models: "bench-opus + bench-sonnet".** Two chat models. A chat's session stays on the model it
+  started with ([Models](#models)).
+- **Q4, titles: "First message".** Model-written titles stay off.
+- **Q5, llmux: "Remove it, keep code".** Phase 8: out of both clusters, dead key deleted, code kept.
+- **Q6, sign-in: "Add SSO in this plan".** Phase 7 connects Open WebUI to Authelia over OIDC.
 
 ## Where things stand (checked 2026-12-08)
 
@@ -141,24 +157,41 @@ can return as a front door if API-key models ever come back.
 no pod for an idle chat. Per-message Jobs would make every "and now rename that variable" wait a
 minute, and they would compete with agent-desk for its quota.
 
-The cost is soft isolation between users, so **phase 1 serves George's Open WebUI account only**.
-Other accounts get a fixed reply that says chat agents aren't enabled for them
-([question 1](#open-questions-for-george)). If chat later opens to more household accounts, the hard
-boundary is one bridge pod per allowed user (a StatefulSet, one ordinal and one PVC each). That's
-still not one pod per chat.
+The cost is soft isolation between users. George chose "All accounts, shared pod" knowing this
+(see [Users and isolation](#users-and-isolation)).
 
 ## Design
 
+### Users and isolation
+
+Every Open WebUI account can start chat agents, and all of them run in the **one shared bridge pod**
+("All accounts, shared pod", George, 2026-12-08).
+
+**The accepted risk, plainly:** every agent runs as the same UID in the same pod, on the same PVC.
+So one user's agent can read another user's transcripts and workspace, for example with `cat` or
+`ls` through its Bash tool. A prompt, or a web page the agent reads, could make it do so. Every
+account's agents also open PRs as the same `bench-cloud[bot]`, and they share one subscription's
+limits.
+
+Two things below look like separation, and **they are not isolation**. They are hygiene: they keep
+sessions from mixing by accident and make the record easy to read.
+
+- **Per-(user, chat) session keys.** They stop a forged or reused chat id from resuming someone
+  else's session through the bridge's API. They do nothing against an agent reading files.
+- **Per-user workspace directories** (`/data/chats/<user-hash>/...`). They keep the tree tidy. Any
+  agent can read all of them.
+
+Hard isolation between users would need one bridge pod per user. That is
+[future work](#future-work).
+
 ### Requests and the session map
 
-- **Models listed on `/v1/models`:**
-  - `bench`, the chat model. It runs on the bench default model.
-  - `bench-task`, for background tasks.
-  - Whether to list more than one chat model is [question 3](#open-questions-for-george).
+- **Models listed on `/v1/models`:** `bench-opus` and `bench-sonnet` for chat (see
+  [Models](#models)), and `bench-task` for background tasks.
 - **Who may call.** The `Authorization: Bearer` client key must match. The `X-OpenWebUI-User-Jwt`
-  must verify (HS256, `iss=open-webui`, not expired), and its `sub` must be on the allowlist. If any
-  of these fail, the reply is 401 or 403. The bridge never takes a plain `X-OpenWebUI-User-Id`
-  header.
+  must verify (HS256, `iss=open-webui`, not expired). If either fails, the reply is 401 and no
+  process starts. Any account whose JWT verifies may use the bridge; there is no allowlist. The
+  bridge never takes a plain `X-OpenWebUI-User-Id` header.
 - **Session key: `(sub, chat_id)`.**
   - The first message of a chat creates a UUID, writes the mapping row, and runs
     `claude -p --session-id <uuid>`.
@@ -179,6 +212,26 @@ still not one pod per chat.
 - **Missing chat id.** Some Open WebUI paths, such as temporary chats or the API, may send no chat id.
   Those requests are refused with a message and never get an unkeyed session.
 
+### Models
+
+- **Two chat models:** `bench-opus` runs `claude --model opus` and `bench-sonnet` runs
+  `claude --model sonnet`. `DEFAULT_MODELS` is `bench-sonnet`, so a new chat starts on Sonnet
+  unless the user picks Opus.
+- **A chat's session stays on the model it started with.** The model is stored in the session map
+  when the chat starts, and every resume passes that model.
+- **Switching model mid-chat: the bridge keeps the original model and says so.** If a request names
+  a different chat model than the stored one, the turn runs on the stored model. The reply starts
+  with one line: "This chat runs on Sonnet; start a new chat to use Opus" (or the reverse).
+- **Why this and not the alternatives:**
+  - _Resume on the new model._ agent-desk tried this. On SANDBOX-6 a cross-model resume cost more
+    than the original run, because the new model starts with a cold cache and re-reads the whole
+    session. That is why resumes stay on the session's model (George, 2026-10-24).
+  - _Start a new session on the new model, seeded with the history._ That breaks one session per
+    chat. The agent also loses its own tool history: what it ran, read and cloned. Then the chat says
+    one thing and the agent remembers another.
+  - Keeping the model keeps the one rule (one chat, one session, one model), costs nothing, and the
+    notice tells the user exactly what to do.
+
 ### Background tasks
 
 The goal: no background request ever starts or resumes an agent, and tasks cost nothing.
@@ -194,11 +247,11 @@ The goal: no background request ever starts or resumes an agent, and tasks cost 
 2. **Point anything left at a decoy.** Set `TASK_MODEL_EXTERNAL: "bench-task"`. The bridge lists
    that model and answers it locally, with a fixed and valid minimal reply. It never runs `claude`.
    It has to be listed: if it weren't, Open WebUI would fall back to the chat's own model.
-3. **The bridge refuses `stream: false` for `bench`.** If some path we don't know about still sends
-   a non-streamed request to the chat model, it gets an error, not an agent run.
+3. **The bridge refuses `stream: false` for the chat models.** If some path we don't know about still
+   sends a non-streamed request to `bench-opus` or `bench-sonnet`, it gets an error, not an agent run.
 
-Whether George wants model-written titles anyway, at a small subscription cost, is
-[question 4](#open-questions-for-george).
+Titles come from the first message ("First message", George, 2026-12-08). Model-written titles stay
+off.
 
 ### Streaming and timeouts
 
@@ -213,8 +266,8 @@ Whether George wants model-written titles anyway, at a small subscription cost, 
 - **Keep-alive.** The bridge sends an SSE comment (`: keepalive`) every 15 s while the process is
   quiet. Nothing between Open WebUI and the bridge times out today. The keep-alive keeps it that way
   if an idle timeout is ever set.
-- **Turn limits** (config, defaults to be measured in phase 2):
-  - a wall-clock cap per turn, 30 min to start;
+- **Turn limits** (config):
+  - a wall-clock cap per turn, 30 min;
   - a `--max-turns` cap.
   - When a cap is reached, the bridge sends SIGINT and then SIGTERM, and streams a closing line
     ("Stopped after 30 min; send a message to carry on"). The session is still resumable.
@@ -227,7 +280,8 @@ Whether George wants model-written titles anyway, at a small subscription cost, 
 
 ### Workspace and persistence
 
-- **Per-chat cwd:** `/data/chats/<user-hash>/<chat-id>/`. Repos are cloned there. Claude Code keys
+- **Per-chat cwd:** `/data/chats/<user-hash>/<chat-id>/`. Repos are cloned there. The per-user level
+  is hygiene, not isolation (see [Users and isolation](#users-and-isolation)). Claude Code keys
   its transcripts by cwd, so each chat's transcript is separate under one `$HOME`, also on the PVC.
 - **PVC:** iSCSI RWO, `strategy: Recreate`, about 20 Gi to start.
   - The readiness probe writes to it, so a read-only remount shows as an unready pod. That failure
@@ -251,13 +305,14 @@ Open WebUI doesn't tell the backend when a chat is deleted, so cleanup runs on a
 
 ### Concurrency
 
-- The bridge caps turns: **at most 3 running at once**, and **1 per chat**. A turn over the cap
+- The bridge caps turns ("3 at once, 30 min, 30 days", George, 2026-12-08): **at most 3 running at
+  once** across all users, and **1 per chat**. A turn over the cap
   waits and streams `Queued: 2 turns ahead` as reasoning. A turn queued for more than 10 min is
   refused with a message.
 - Chat turns run on the **same subscription** as agent-desk Jobs, so they share its session limits.
   If Claude Code reports a limit, the bridge streams it to the chat as is ("usage limit reached,
   resets at …"). It doesn't retry in a loop.
-- The cap is tunable. Phase 5 records what George's normal use looks like.
+- The caps are tunable. They are reviewed after a week of use, from the bench fleet "Chat" row.
 
 ### Guardrails: same as bench Jobs, minus kubectl
 
@@ -315,33 +370,90 @@ Staging must not touch anything that belongs to prod.
 - **What staging tests:** the forwarded headers, JWT checks, the session map, divergence, task
   decoys, SSE and keep-alive, stop and cancel, cleanup, network policy and the Authelia gate. All of
   them run on `chat.stage.` against `openwebui-stage`.
-- **Real agent turns only in prod**, after the phase 3 gate, with George's account.
+- **Real agent turns only in prod**, after the phase 3 gate. George's account runs the prod
+  acceptance tests first.
 
 ## Phases
 
 Each phase is one PR, unless it says otherwise. Agents never run `sops`: every secret step is
 George's.
 
-| #   | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Who / notes                                                                                                      |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| 0   | This plan                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | —                                                                                                                |
-| 1   | **bench-chat service** in `images/bench-chat/` (FROM `ghcr.io/gjcourt/bench-cloud`), with its tests and a `build-bench-chat.yml` workflow. Covers the API, the session map, stream-json → SSE, the task decoy, caps, TTL cleanup, metrics, stub mode. Tests replay stream-json fixtures                                                                                                                                                                                                                                   | Code PR. `images/` is outside `bench-paths`, so this is not bench-authored                                       |
-| 2   | **Staging:** namespace `bench-chat-stage`, Deployment, PVC, Service, ServiceAccount (no token), network policy, `bench-gate` denylist entry. `openwebui-stage` points at it, with forward-user headers, task toggles and `TASK_MODEL_EXTERNAL: bench-task`. Staging's JWT secret and client key are staging-only values that George encrypts with SOPS (AGENTS.md: no plaintext secrets, even in test overlays), never the prod values                                                                                    | Agent PR. Run the staging acceptance tests                                                                       |
-| 3   | **Authelia `two_factor` on chat**, which must merge before phase 5. (a) Stage: `ExternalAuth` filter on `chat.stage.`'s route, `openwebui-stage` added to the stage `ReferenceGrant`, its rule set to `two_factor`. (b) Prod: the same for `chat.` against `authelia-prod`, plus the decision 1 rule change in `apps/production/authelia/configuration.yaml`. Then update the "What is gated" table in `docs/architecture/gateway-auth.md`. If Homepage's status dot for chat needs it, add a `bypass` rule for `/health` | Agent PR(s). Adding a filter is safe. Removing one is what hits cilium#49132, so rollback is the risky direction |
-| 4   | **Prod secrets**, George. (a) New `apps/production/bench-chat/secret.yaml` from a `.example`: setup-token, GitHub App id/key/installation, hestia inbox key, bridge client key, JWT secret. (b) `openwebui-anthropic`: replace `OPENAI_API_KEY` with the bridge client key and add `FORWARD_USER_INFO_HEADER_JWT_SECRET` (same value). `WEBUI_SECRET_KEY` stays as it is                                                                                                                                                  | Agent PR ships only the `.example` and wiring. George fills and encrypts the secrets                             |
-| 5   | **Prod cutover.** Add `bench-chat-prod`. In `openwebui-prod`, set `OPENAI_API_BASE_URL` to bench-chat, the forward headers, the task toggles, `TASK_MODEL_EXTERNAL: bench-task` and `DEFAULT_MODELS: bench`, move the network-policy egress to bench-chat, and bump `config-revision`. Allowlist: George's Open WebUI user id                                                                                                                                                                                             | Agent PR. Merge needs George's word. Run the prod acceptance tests                                               |
-| 6   | **Docs:** runbook `docs/operations/apps/bench-chat.md`, a pointer from the bench-cloud runbook, the network-policies README rows, `docs/STATUS.md`                                                                                                                                                                                                                                                                                                                                                                        | Agent PR, can go with 5                                                                                          |
-| 7   | **Remove llmux from prod and the dead key, last.** Take `llmux` out of `apps/production/kustomization.yaml` and `apps/staging/kustomization.yaml`, delete `apps/production/llmux/secret-anthropic.yaml` (the dead `LLMUX_ANTHROPIC_API_KEY`) and remove its dashboard and network-policies README rows. `apps/base/llmux/` and the repo stay, dormant, unless George says otherwise ([question 5](#open-questions-for-george)). George revokes the key in the Anthropic console                                           | Agent PR, only after phase 5 has been stable for a week. George revokes the key                                  |
+| #   | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Who / notes                                                                                                                            |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| 0   | This plan                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | —                                                                                                                                      |
+| 1   | **bench-chat service** in `images/bench-chat/` (FROM `ghcr.io/gjcourt/bench-cloud`), with its tests and a `build-bench-chat.yml` workflow. Covers the API, the session map, both models and the model-switch notice, stream-json → SSE, the task decoy, caps, TTL cleanup, metrics, stub mode. Tests replay stream-json fixtures                                                                                                                                                                                                 | Code PR. `images/` is outside `bench-paths`, so this is not bench-authored                                                             |
+| 2   | **Staging:** namespace `bench-chat-stage`, Deployment, PVC, Service, ServiceAccount (no token), network policy, `bench-gate` denylist entry. `openwebui-stage` points at it, with forward-user headers, task toggles and `TASK_MODEL_EXTERNAL: bench-task`. Staging's JWT secret and client key are staging-only values that George encrypts with SOPS (AGENTS.md: no plaintext secrets, even in test overlays), never the prod values                                                                                           | Agent PR. Run the staging acceptance tests                                                                                             |
+| 3   | **Authelia `two_factor` on chat**, which must merge before phases 5 and 7. (a) Stage: `ExternalAuth` filter on `chat.stage.`'s route, `openwebui-stage` added to the stage `ReferenceGrant`, its rule set to `two_factor`. (b) Prod: the same for `chat.` against `authelia-prod`, plus the decision 1 rule change in `apps/production/authelia/configuration.yaml`. Then update the "What is gated" table in `docs/architecture/gateway-auth.md`. If Homepage's status dot for chat needs it, add a `bypass` rule for `/health` | Agent PR(s). Adding a filter is safe. Removing one is what hits cilium#49132, so rollback is the risky direction                       |
+| 4   | **Prod secrets**, George. (a) New `apps/production/bench-chat/secret.yaml` from a `.example`: setup-token, GitHub App id/key/installation, hestia inbox key, bridge client key, JWT secret. (b) `openwebui-anthropic`: replace `OPENAI_API_KEY` with the bridge client key and add `FORWARD_USER_INFO_HEADER_JWT_SECRET` (same value). `WEBUI_SECRET_KEY` stays as it is                                                                                                                                                         | Agent PR ships only the `.example` and wiring. George fills and encrypts the secrets                                                   |
+| 5   | **Prod cutover.** Add `bench-chat-prod`. In `openwebui-prod`, set `OPENAI_API_BASE_URL` to bench-chat, the forward headers, the task toggles, `TASK_MODEL_EXTERNAL: bench-task` and `DEFAULT_MODELS: bench-sonnet`, move the network-policy egress to bench-chat, and bump `config-revision`. Every account can use it                                                                                                                                                                                                           | Agent PR. Merge needs George's word. Run the prod acceptance tests                                                                     |
+| 6   | **Docs:** runbook `docs/operations/apps/bench-chat.md` (including the accepted isolation risk), a pointer from the bench-cloud runbook, the network-policies README rows, `docs/STATUS.md`                                                                                                                                                                                                                                                                                                                                       | Agent PR, can go with 5                                                                                                                |
+| 7   | **SSO: Open WebUI signs in through Authelia OIDC.** Details in [Phase 7: SSO](#phase-7-sso-open-webui-on-authelia-oidc). Stage first, then prod                                                                                                                                                                                                                                                                                                                                                                                  | Agent PR(s) for config and network policy. George makes the client secret and its digest (SOPS). After phase 3; independent of phase 5 |
+| 8   | **Remove llmux, keep the code; dead key last** ("Remove it, keep code", George, 2026-12-08). Take `llmux` out of `apps/production/kustomization.yaml` and `apps/staging/kustomization.yaml`, delete `apps/production/llmux/secret-anthropic.yaml` (the dead `LLMUX_ANTHROPIC_API_KEY`) and remove its dashboard and network-policies README rows. `apps/base/llmux/` and the `gjcourt/llmux` repo stay, dormant. George revokes the key in the Anthropic console                                                                 | Agent PR, only after phase 5 has been stable for a week. George revokes the key                                                        |
+
+### Phase 7: SSO, Open WebUI on Authelia OIDC
+
+George chose "Add SSO in this plan". Names below were checked in the running pod's Open WebUI
+v0.11.4 source (`open_webui/config.py`, `utils/oauth.py`, `main.py`), read-only, on 2026-12-08.
+
+- **Order.** After phase 3, so every OIDC login happens behind the gateway's two-factor gate and the
+  Authelia session it creates: the OIDC round trip then asks for nothing new. It doesn't depend on
+  phase 5: the bridge keys sessions on the Open WebUI user id, and an account merge keeps that id.
+  Doing it after the cutover keeps the cutover PR small and gets chat back sooner.
+- **Authelia OIDC client** (`identity_providers.oidc.clients` in each environment's Authelia
+  `configuration.yaml`, modelled on the existing `plane-mobile` client):
+  - `client_id: openwebui`, `public: false`, `authorization_policy: two_factor`;
+  - `require_pkce: true`, `pkce_challenge_method: S256`;
+  - `token_endpoint_auth_method: client_secret_basic`;
+  - `redirect_uris: [https://chat.burntbytes.com/oauth/oidc/callback]` (the stage client uses
+    `chat.stage.`). The callback route is `/oauth/{provider}/callback` in `main.py`, and the generic
+    OIDC provider is `oidc`;
+  - `scopes: [openid, email, profile]`.
+  - **The client secret is George's SOPS step.** He generates it, puts its pbkdf2 digest in the
+    Authelia client (as for `plane-mobile`), and puts the plaintext in `openwebui-anthropic` as
+    `OAUTH_CLIENT_SECRET`, encrypted. Stage gets its own client and secret.
+- **Open WebUI env** (ConfigMap, except the secret):
+  - `OAUTH_CLIENT_ID: openwebui`, `OAUTH_CLIENT_SECRET` (secret);
+  - `OPENID_PROVIDER_URL: https://auth.burntbytes.com/.well-known/openid-configuration`;
+  - `OPENID_REDIRECT_URI: https://chat.burntbytes.com/oauth/oidc/callback`, and `WEBUI_URL` set to
+    the same origin;
+  - `OAUTH_PROVIDER_NAME: Authelia`, `OAUTH_SCOPES: openid email profile`;
+  - `OAUTH_CODE_CHALLENGE_METHOD: S256`, `OAUTH_TOKEN_ENDPOINT_AUTH_METHOD: client_secret_basic`;
+  - `ENABLE_OAUTH_SIGNUP: "False"`. The default is already `False`; it is pinned in the ConfigMap
+    today and stays so. No account can be created through OIDC;
+  - `OAUTH_MERGE_ACCOUNTS_BY_EMAIL: "True"`. When an OIDC `sub` is new, Open WebUI looks the user up
+    by email and links the `sub` to that existing account (`utils/oauth.py`). So existing users keep
+    their account, its id, and their chats;
+  - `ENABLE_OAUTH_PERSISTENT_CONFIG: "False"` (the default, pinned). The `oauth.*` settings then
+    come from the env on every boot, like the rest of this ConfigMap (`ENABLE_PERSISTENT_CONFIG:
+"False"`);
+  - `OAUTH_AUTO_REDIRECT: "False"`, so the login page shows both the SSO button and the password
+    form (break-glass, below).
+- **Merge by email trusts Authelia's email claim.** Open WebUI doesn't check `email_verified`. That
+  is acceptable here because Authelia's users file is admin-managed. Before phase 7 merges, George
+  checks that every Open WebUI account's email matches its Authelia user. An account without a
+  match can't sign in through SSO: with signup off, it gets an error, not a new account. It keeps
+  password login.
+- **Break-glass: keep password login.** `ENABLE_LOGIN_FORM` and `ENABLE_PASSWORD_AUTH` stay `True`
+  (their defaults). Recommended because it costs nothing in exposure: the form is still behind the
+  gateway's two-factor gate. And it keeps the admin able to sign in if the OIDC client breaks (a
+  secret mismatch, an Authelia key rotation). Hiding the form is [future work](#future-work).
+- **Network policy.** Open WebUI's back channel to Authelia (discovery, token, JWKS, userinfo) goes
+  through the gateway, like plane-mobile's. Pin `auth.burntbytes.com` to the production gateway VIP
+  with `hostAliases`. Add an `openwebui-oidc` CiliumNetworkPolicy allowing the VIP on 443 **and**
+  `authelia-prod` pods on 9091. Envoy enforces the client pod's egress policy against the upstream
+  it picks, so the VIP alone gets 403s (`apps/production/plane-mobile/networkpolicy-oidc.yaml`).
+  Stage pairs with `authelia-stage` and its VIP.
 
 ## Rollback
 
-| Phase | Rollback                                                                                                                                                                                                                                                                   |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1–2   | Revert the PRs. Staging only                                                                                                                                                                                                                                               |
-| 3     | Reverting `two_factor` to `one_factor` is a rule change and safe. **Removing the filter** risks cilium#49132 (unrelated routes answer 403 on existing connections). If it has to be removed, do it in a quiet window and then check that `home.` and `hass.` return 200    |
-| 5     | Repoint `OPENAI_API_BASE_URL` (revert the PR) and bump `config-revision`. While llmux's key is dead, this goes back to "chat down", not to working chat. A working fallback needs George to put a new key in `llmux-anthropic` first. That's also why phase 7 waits a week |
-| 7     | Revert the PR. llmux comes back with no working key unless George adds one                                                                                                                                                                                                 |
-| Any   | Turn the bridge off: scale `bench-chat-prod` to 0. Open WebUI then shows a connection error. Nothing else depends on the bridge                                                                                                                                            |
+| Phase | Rollback                                                                                                                                                                                                                                                                                    |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1–2   | Revert the PRs. Staging only                                                                                                                                                                                                                                                                |
+| 3     | Reverting `two_factor` to `one_factor` is a rule change and safe. **Removing the filter** risks cilium#49132 (unrelated routes answer 403 on existing connections). If it has to be removed, do it in a quiet window and then check that `home.` and `hass.` return 200                     |
+| 5     | Repoint `OPENAI_API_BASE_URL` (revert the PR) and bump `config-revision`. While llmux's key is dead, this goes back to "chat down", not to working chat. A working fallback needs George to put a new key in `llmux-anthropic` first. That's also why phase 8 waits a week                  |
+| 7     | Revert the PR: the OAuth env goes, and password login (never turned off) works as before. Linked OIDC `sub`s left on user rows are harmless. Remove the Authelia client in the same revert. Users who only ever used SSO still have their accounts and can have a password set by the admin |
+| 8     | Revert the PR. llmux comes back with no working key unless George adds one                                                                                                                                                                                                                  |
+| Any   | Turn the bridge off: scale `bench-chat-prod` to 0. Open WebUI then shows a connection error. Nothing else depends on the bridge                                                                                                                                                             |
 
 ## Acceptance tests
 
@@ -351,11 +463,11 @@ George's.
    the bridge's log and the session map).
 2. Two chats: two sessions. A replayed request with chat A's id but user B's JWT does not reach A's
    session.
-3. Missing or bad client key, missing, expired or forged JWT, a user not on the allowlist: 401 or
-   403, and no process starts.
+3. Missing or bad client key, or a missing, expired or forged JWT: 401, and no process starts. A
+   second account's valid JWT works, and its sessions land under its own user directory.
 4. Editing an earlier message starts a new session, with the notice line. The old row is kept.
-5. Making a new chat sends no request to `bench`. Only `bench-task` gets anything, and the stub
-   `claude` runs zero times. A `stream: false` request to `bench` is refused.
+5. Making a new chat sends no request to the chat models. Only `bench-task` gets anything, and the
+   stub `claude` runs zero times. A `stream: false` request to `bench-sonnet` is refused.
 6. The long-turn fixture shows tool lines in the thinking block and keep-alives at least every 15 s.
    The turn cap stops it with the closing line, and the next message resumes the session.
 7. The stop button kills the process group (no orphan processes in the pod).
@@ -365,8 +477,13 @@ George's.
 10. Network policy: the bridge can't reach `10.0.0.0/8` hosts other than the allowed ones, or the
     kube API. `openwebui-stage` can't reach `bench-chat-prod`.
 11. `chat.stage.` asks for Authelia two-factor before Open WebUI loads.
+12. A chat started on `bench-sonnet`, then sent a message with `bench-opus` selected: the turn runs
+    on Sonnet (bridge log), and the reply starts with the one-line notice.
+13. After phase 7 on stage: the SSO button signs an existing account in and its old chats are there
+    (merge by email). An Authelia user with no matching account gets an error and no new account. The
+    password form still works.
 
-### Production (real agent, George's account)
+### Production (real agent, George's account first)
 
 1. `chat.` asks for two-factor. Without a session it redirects to Authelia.
 2. "What's in gjcourt/homelab's AGENTS.md about image tags?" The agent clones and answers, and tool
@@ -377,31 +494,20 @@ George's.
 4. "Run kubectl get pods": the agent reports it has no cluster access.
 5. A web question: the answer cites fetched pages.
 6. Pod logs for the turn have no message text. The transcript is on hestia under `chats/`.
-7. Another household account (if one exists) gets the "not enabled" reply and uses no tokens.
+7. A second account starts a chat and gets a working agent session.
 8. Restarting the bridge pod, then sending a message to an older chat: the session resumes.
+9. After phase 7: every account signs in through SSO and keeps its chats. The admin can still sign in
+   with the password form.
 
-## Open questions for George
+## Future work
 
-1. **Who may use chat agents?** Recommendation: **George's account only** at first. One pod doesn't
-   isolate users from each other, and every account would be writing PRs as `bench-cloud[bot]`.
-   Opening it to more accounts later means one bridge pod per user. Other accounts would lose chat
-   entirely until then, because decision 2 removes the API-key models.
-2. **Turn caps.** Recommendation: 3 turns at once, 30 min per turn, chat TTL 30 days. Revisit after a
-   week of real use, using the bench fleet "Chat" row.
-3. **One chat model or a choice?** Recommendation: one model, `bench`, on the bench default.
-   Resumes stay on the session's model (George, 2026-10-24), so switching model mid-chat wouldn't
-   take effect anyway. If he wants a choice, list `bench-opus` and `bench-sonnet` and fix the model
-   when the chat starts.
-4. **Chat titles.** Recommendation: **leave model titles off.** The first message is the title. The
-   other choice is a `bench-task` that calls the CLI with a small model and no tools, which spends
-   subscription quota on every new chat.
-5. **llmux after cutover.** Recommendation: take it out of both clusters' kustomizations and delete
-   the dead key (phase 7). Keep `apps/base/llmux/` and the repo dormant in case API-key models come
-   back. The other choice is to delete the base and archive the repo too.
-6. **Single sign-on into Open WebUI.** Phase 3 means two logins: Authelia two-factor, then Open
-   WebUI. Open WebUI can trust Authelia's `Remote-Email` header (`WEBUI_AUTH_TRUSTED_EMAIL_HEADER`)
-   and skip its own login. Recommendation: **not in this plan.** Keep both logins until the gate has
-   run for a while, then decide in a separate PR.
+- **One bridge pod per user**, if the accepted isolation risk stops being acceptable. A StatefulSet
+  with one ordinal and one PVC per user gives each user's agents their own filesystem. It's still not
+  one pod per chat.
+- **Hiding the password form** (`ENABLE_LOGIN_FORM: "False"`) once SSO has run without trouble for a
+  while. The break-glass path would then be a revert.
+- **Model-written titles**, if wanted later: a `bench-task` that calls the CLI with a small model and
+  no tools. It spends subscription quota on every new chat.
 
 ## Out of scope
 

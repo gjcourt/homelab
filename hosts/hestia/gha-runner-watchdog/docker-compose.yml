@@ -26,7 +26,7 @@ x-deploy:
 
 services:
   gha-runner-watchdog:
-    image: ghcr.io/gjcourt/gha-runner-watchdog:2026-11-09-a054323@sha256:3be681534256b2575c567ed112b8adc5977bb92912e55beab37575e12fa42e6c
+    image: ghcr.io/gjcourt/gha-runner-watchdog:2026-12-05-43c358c@sha256:b699ebbe79ed9de394f77350a1d62c427000cd58f946e0d0237262f7fb723fb2
     container_name: gha-runner-watchdog
     restart: unless-stopped
     privileged: true

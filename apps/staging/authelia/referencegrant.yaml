@@ -11,6 +11,9 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
       namespace: navidrome-stage
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: openwebui-stage
   to:
     - group: ""
       kind: Service

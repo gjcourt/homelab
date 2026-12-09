@@ -21,8 +21,8 @@ filter needs Cilium 1.20 and the experimental-channel HTTPRoute CRD (`infra/crds
 | finance.burntbytes.com | `apps/base/finance-dashboard/httproute.yaml` | never deploy this route without the filter |
 | navidrome.burntbytes.com | `apps/production/navidrome/httproute.yaml` | SSO; `/rest` and `/auth` ungated (below) |
 | navidrome.stage.burntbytes.com | `apps/staging/navidrome/httproute.yaml` | same as prod |
-
-**Not gated, although Authelia has a `one_factor` rule for them:** chat. and chat.stage. They rely on the app's own login. The rules are dormant until a route gets the filter.
+| chat.burntbytes.com | `apps/production/openwebui/httproute.yaml` | `two_factor`; `/health` bypassed; Open WebUI keeps its own login behind it |
+| chat.stage.burntbytes.com | `apps/staging/openwebui/httproute.yaml` | same as prod |
 
 The bypassed health paths exist so Homepage's status dots keep reporting app health, not the
 Authelia redirect. They are Authelia rules (`policy: bypass` with `resources:`), listed before the
@@ -56,7 +56,7 @@ The session cookie is set on the parent domain (`session.cookies[].domain: burnt
 `stage.burntbytes.com` on staging). So one Authelia login is valid on every gated host until the
 session ends: `expiration: 1h`, `inactivity: 15m`, or 30 days with *remember me*.
 
-Every gated host uses `policy: one_factor`, so any Authelia user can open all of them. To limit a
+Every gated host uses `policy: one_factor` (chat. uses `two_factor`), so any Authelia user can open all of them. To limit a
 host to some users, add `subject: group:<name>` to its rule, or `two_factor` to require 2FA.
 
 ## Adding the gate to a route

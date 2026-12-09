@@ -20,6 +20,9 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
       namespace: navidrome-prod
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: openwebui-prod
   to:
     - group: ""
       kind: Service

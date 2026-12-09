@@ -1,0 +1,82 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Staging bench-chat: STUB MODE (chat bench plan, "Staging"). A fake `claude`
+# replays recorded stream-json fixtures; no setup-token, no GitHub App key,
+# no hestia key. Its only secret is a staging-only client key and JWT secret,
+# shared with openwebui-stage (apps/staging/openwebui).
+#
+# The `bench-chat` Secret is SOPS-encrypted by the operator from
+# secret-bench-chat.yaml.example (agents never run sops in this repo). Until
+# it is added to the resources below, the pod waits in
+# CreateContainerConfigError; nothing else is affected.
+namespace: bench-chat-stage
+resources:
+  - ../../base/bench-chat/
+
+labels:
+  - pairs:
+      env: staging
+      app.kubernetes.io/instance: staging
+    includeSelectors: false
+
+patches:
+  - target:
+      kind: Namespace
+      name: bench-chat
+    patch: |
+      - op: replace
+        path: /metadata/name
+        value: bench-chat-stage
+  # Stub mode, and limits short enough to exercise on staging.
+  - target:
+      kind: ConfigMap
+      name: bench-chat-env
+    patch: |
+      - op: add
+        path: /data/BENCH_CHAT_STUB
+        value: "1"
+      # Below the `long` fixture's 10 min, so it hits the turn cap
+      # (staging acceptance test 6). Production keeps the 30 min default.
+      - op: add
+        path: /data/BENCH_CHAT_TURN_TIMEOUT
+        value: "5m"
+      # TTL cleanup (test 9): a chat idle for an hour is archived, swept
+      # every minute. Production keeps 30 days, swept hourly.
+      - op: add
+        path: /data/BENCH_CHAT_TTL
+        value: "1h"
+      - op: add
+        path: /data/BENCH_CHAT_CLEANUP_INTERVAL
+        value: "1m"
+  # Pair bench-chat-stage with openwebui-stage only; never cross environments.
+  - target:
+      kind: CiliumNetworkPolicy
+      name: bench-chat
+    patch: |
+      - op: test
+        path: /spec/ingress/0/fromEndpoints/0/matchLabels/k8s:io.kubernetes.pod.namespace
+        value: openwebui
+      - op: replace
+        path: /spec/ingress/0/fromEndpoints/0/matchLabels/k8s:io.kubernetes.pod.namespace
+        value: openwebui-stage
+      # No hestia key on staging, so no hestia egress: the bridge reaches
+      # nothing in 10.0.0.0/8 but kube-dns.
+      - op: test
+        path: /spec/egress/2/toCIDR/0
+        value: 10.42.2.10/32
+      - op: remove
+        path: /spec/egress/2
+  # Stub turns are a Go binary replaying files; size the pod for that.
+  - target:
+      kind: Deployment
+      name: bench-chat
+    patch: |
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: 20m
+            memory: 128Mi
+          limits:
+            cpu: "1"
+            memory: 1Gi

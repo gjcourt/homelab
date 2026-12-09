@@ -92,10 +92,11 @@ see `scripts/plans-index/`).
 | [2026-05-02-critique-remediation.md](2026-05-02-critique-remediation.md) | 2026-05-04 | IaC hardening — close the 22 findings from the 2026-05-02 critique |
 | [2026-03-14-navidrome-snapcast-mopidy.md](2026-03-14-navidrome-snapcast-mopidy.md) | 2026-06-10 | Navidrome → Mopidy → Snapcast → HifiBerry audio pipeline — draft PR #426 open, not yet on master |
 
-### Planned (31)
+### Planned (32)
 
 | File | Last modified | Summary |
 | :--- | :--- | :--- |
+| [2026-12-08-chat-bench-agents-plan.md](2026-12-08-chat-bench-agents-plan.md) | 2026-12-08 | chat.burntbytes.com (Open WebUI) on bench agents: one Claude Code session per chat, bench-only models, two_factor + Authelia SSO |
 | [2026-12-05-breaker-load-map-plan.md](2026-12-05-breaker-load-map-plan.md) | 2026-12-05 | Map every Home Assistant-controllable load to its Leviton smart breaker by toggling loads and watching per-breaker power, never touching a breaker |
 | [2026-12-05-audioscope-plan.md](2026-12-05-audioscope-plan.md) | 2026-12-05 | audioscope: health metrics, alerts and a Grafana dashboard for the three DietPi audio nodes and the Snapcast server |
 | [2026-12-04-media-integrity-before-return-plan.md](2026-12-04-media-integrity-before-return-plan.md) | 2026-12-04 | Prove every rip and library copy end to end, and gate SFPL returns on that proof |

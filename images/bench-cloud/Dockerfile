@@ -3,7 +3,7 @@
 # One image for both the console pod and the task Jobs. Everything is pinned:
 # an agent image that drifts on rebuild makes "it worked yesterday" unanswerable.
 # Bump versions deliberately, in a PR.
-FROM node:22-bookworm@sha256:e13726ca604184d7a91fcacab1fc09eefd642dc28e79ac34e85540dd93b78cfb
+FROM node:22-bookworm@sha256:a9d1a8d55c021ed343f07bf360b214da01a663c00e1ea1ab925e64b296611a31
 
 ARG CLAUDE_CODE_VERSION=2.1.283
 ARG GO_VERSION=1.27.1

@@ -12,6 +12,7 @@ kind: Kustomization
 namespace: bench-chat-stage
 resources:
   - ../../base/bench-chat/
+  - secret-bench-chat.yaml
 
 labels:
   - pairs:

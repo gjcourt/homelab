@@ -4,6 +4,7 @@ namespace: openwebui-stage
 resources:
   - ../../base/openwebui/
   - httproute.yaml
+  - secret-anthropic.yaml
   # openwebui-anthropic (OPENAI_API_KEY = bench-chat-stage's client key,
   # FORWARD_USER_INFO_HEADER_JWT_SECRET, WEBUI_SECRET_KEY): SOPS-encrypted by
   # the operator from secret-anthropic.yaml.example, then listed here. Until

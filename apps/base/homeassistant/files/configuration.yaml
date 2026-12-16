@@ -838,6 +838,90 @@ homeassistant:
                 unit: months
                 default: 6
 
+    maintenance_vado_chain_wax:
+      input_button:
+        maintenance_vado_chain_wax_done:
+          name: Vado chain wax done
+          icon: mdi:bicycle-electric
+      input_number:
+        maintenance_vado_chain_wax_interval:
+          <<: *maintenance_interval
+          name: Vado chain wax interval
+          unit_of_measurement: days
+          min: 0
+          max: 365
+          step: 1
+      template:
+        - triggers:
+            - trigger: state
+              entity_id: input_button.maintenance_vado_chain_wax_done
+              not_to:
+                - unavailable
+                - unknown
+              id: done
+            - trigger: event
+              event_type: maintenance_correct_last_done
+              event_data:
+                entity_id: sensor.maintenance_vado_chain_wax_last_done
+              id: correct
+          sensor:
+            - <<: *maintenance_last_done
+              name: Vado chain wax last done
+              unique_id: maintenance_vado_chain_wax_last_done
+              default_entity_id: sensor.maintenance_vado_chain_wax_last_done
+        - sensor:
+            - <<: *maintenance_status
+              name: Vado chain wax
+              unique_id: maintenance_vado_chain_wax
+              default_entity_id: sensor.maintenance_vado_chain_wax
+              icon: mdi:bicycle-electric
+              variables:
+                key: maintenance_vado_chain_wax
+                unit: days
+                default: 42
+
+    maintenance_pinarello_chain_wax:
+      input_button:
+        maintenance_pinarello_chain_wax_done:
+          name: Pinarello chain wax done
+          icon: mdi:bicycle
+      input_number:
+        maintenance_pinarello_chain_wax_interval:
+          <<: *maintenance_interval
+          name: Pinarello chain wax interval
+          unit_of_measurement: days
+          min: 0
+          max: 365
+          step: 1
+      template:
+        - triggers:
+            - trigger: state
+              entity_id: input_button.maintenance_pinarello_chain_wax_done
+              not_to:
+                - unavailable
+                - unknown
+              id: done
+            - trigger: event
+              event_type: maintenance_correct_last_done
+              event_data:
+                entity_id: sensor.maintenance_pinarello_chain_wax_last_done
+              id: correct
+          sensor:
+            - <<: *maintenance_last_done
+              name: Pinarello chain wax last done
+              unique_id: maintenance_pinarello_chain_wax_last_done
+              default_entity_id: sensor.maintenance_pinarello_chain_wax_last_done
+        - sensor:
+            - <<: *maintenance_status
+              name: Pinarello chain wax
+              unique_id: maintenance_pinarello_chain_wax
+              default_entity_id: sensor.maintenance_pinarello_chain_wax
+              icon: mdi:bicycle
+              variables:
+                key: maintenance_pinarello_chain_wax
+                unit: days
+                default: 60
+
     maintenance_furnace_filters:
       input_button:
         maintenance_furnace_filters_done:

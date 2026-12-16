@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: bench-chat
+  namespace: bench-chat
+  labels:
+    app: bench-chat
+spec:
+  type: ClusterIP
+  ports:
+    # Open WebUI's OPENAI_API_BASE_URL: http://bench-chat.<ns>.svc.cluster.local:8080/v1
+    - name: http
+      port: 8080
+      protocol: TCP
+      targetPort: 8080
+    # Prometheus scrape only (ServiceMonitor). A separate listener, so the
+    # chat port can stay Open-WebUI-only.
+    - name: metrics
+      port: 9090
+      protocol: TCP
+      targetPort: 9090
+  selector:
+    app: bench-chat

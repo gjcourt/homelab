@@ -1,0 +1,30 @@
+# One host alias, one key: the record sync (chat bench plan, "Workspace and
+# persistence"). On hestia the key's authorized_keys line forces
+# `rrsync -munge /mnt/main/agent-inbox/bench-chat`, so paths are relative to
+# that directory:
+#
+#   rsync -a <stage>/chats hestia-chats:          # push after a turn
+#   rsync -a hestia-chats:chats/<user>/<chat>/ .  # restore on a lost volume
+#
+# Not bench-cloud's `hestia-inbox`: that key reaches all of agent-inbox
+# (every task record under runs/). Every chat agent can read this key (same
+# UID as the bridge), so it reaches only what those agents could read on the
+# PVC anyway. Host key pinned, no agent forwarding, never any other key.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bench-chat-ssh-config
+  namespace: bench-chat
+  labels:
+    app: bench-chat
+data:
+  hestia.conf: |
+    Host hestia-chats
+      HostName 10.42.2.10
+      User bench-agent
+      HostKeyAlias hestia
+      IdentitiesOnly yes
+      IdentityFile /var/run/bench-ssh/id_chats
+      UserKnownHostsFile /var/run/bench-ssh/known_hosts
+      StrictHostKeyChecking yes
+      ForwardAgent no

@@ -5,6 +5,7 @@ resources:
   - agent-desk
   - audiobookshelf
   - authelia
+  - bench-chat
   - bench-cloud
   - burntbytes
   - cadence-site

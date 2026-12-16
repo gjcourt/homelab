@@ -1,0 +1,23 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: bench-chat
+  namespace: bench-chat
+  labels:
+    # kube-prometheus-stack selects ServiceMonitors by the helm release label.
+    release: kube-prometheus-stack
+    app: bench-chat
+spec:
+  selector:
+    matchLabels:
+      app: bench-chat
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      # Force job="bench-chat" in both environments; dashboards tell prod and
+      # stage apart by the namespace label.
+      relabelings:
+        - targetLabel: job
+          replacement: bench-chat

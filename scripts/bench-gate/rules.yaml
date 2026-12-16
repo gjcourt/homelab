@@ -21,6 +21,9 @@ deny:
   # Reserved ahead of the agent-desk -> bench-desk rename (HOMELAB-114).
   - "apps/*/bench-desk/**"
   - "apps/*/bench-cloud/**"
+  # A chat agent opens PRs as bench-cloud[bot]; it must not change the bridge
+  # that runs it (chat bench plan, "Guardrails").
+  - "apps/*/bench-chat/**"
   - "clusters/**"
   - "infra/**"
   - ".github/**"

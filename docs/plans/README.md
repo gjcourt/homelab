@@ -60,10 +60,11 @@ see `scripts/plans-index/`).
 
 <!-- BEGIN PLANS INDEX -->
 
-### In progress (27)
+### In progress (28)
 
 | File | Last modified | Summary |
 | :--- | :--- | :--- |
+| [2026-12-08-chat-bench-agents-plan.md](2026-12-08-chat-bench-agents-plan.md) | 2026-12-16 | chat.burntbytes.com (Open WebUI) on bench agents: one Claude Code session per chat, bench-only models, two_factor + Authelia SSO |
 | [2026-11-14-switch-update-observability-plan.md](2026-11-14-switch-update-observability-plan.md) | 2026-11-15 | Let UniFi auto-update the Rack Switch and gateway unattended: raise the iSCSI replacement_timeout so a reboot can't remount volumes read-only, then detect each reboot, verify recovery automatically, and email only on failure |
 | [2026-11-09-hestia-pull-deployer-plan.md](2026-11-09-hestia-pull-deployer-plan.md) | 2026-11-09 | Replace the hestia self-hosted GitHub runner with a hestia-side Git-pull deployer (gha-runner-watchdog generalised to hestia-deployer); shadow, cut over, then retire the runner, its token, deploy-hestia.yml and the runner canary |
 | [2026-11-09-alcatraz-pull-deployer-plan.md](2026-11-09-alcatraz-pull-deployer-plan.md) | 2026-11-09 | Give alcatraz the hestia pull model: the same hestia-deployer image with a docker-compose backend (one commit per tick, config-hash diff, compose up -d per project), dry-run beside hestia's, a 24h evidence-gated soak, cutover about a week after hestia's (HOMELAB-112), then delete the never-registered alcatraz runner path (HOMELAB-118) |
@@ -92,11 +93,10 @@ see `scripts/plans-index/`).
 | [2026-05-02-critique-remediation.md](2026-05-02-critique-remediation.md) | 2026-05-04 | IaC hardening — close the 22 findings from the 2026-05-02 critique |
 | [2026-03-14-navidrome-snapcast-mopidy.md](2026-03-14-navidrome-snapcast-mopidy.md) | 2026-06-10 | Navidrome → Mopidy → Snapcast → HifiBerry audio pipeline — draft PR #426 open, not yet on master |
 
-### Planned (32)
+### Planned (31)
 
 | File | Last modified | Summary |
 | :--- | :--- | :--- |
-| [2026-12-08-chat-bench-agents-plan.md](2026-12-08-chat-bench-agents-plan.md) | 2026-12-08 | chat.burntbytes.com (Open WebUI) on bench agents: one Claude Code session per chat, bench-only models, two_factor + Authelia SSO |
 | [2026-12-05-breaker-load-map-plan.md](2026-12-05-breaker-load-map-plan.md) | 2026-12-05 | Map every Home Assistant-controllable load to its Leviton smart breaker by toggling loads and watching per-breaker power, never touching a breaker |
 | [2026-12-05-audioscope-plan.md](2026-12-05-audioscope-plan.md) | 2026-12-05 | audioscope: health metrics, alerts and a Grafana dashboard for the three DietPi audio nodes and the Snapcast server |
 | [2026-12-04-media-integrity-before-return-plan.md](2026-12-04-media-integrity-before-return-plan.md) | 2026-12-04 | Prove every rip and library copy end to end, and gate SFPL returns on that proof |

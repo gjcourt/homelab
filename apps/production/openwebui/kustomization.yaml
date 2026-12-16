@@ -8,6 +8,11 @@ resources:
   # funded API key (the deployment marks this secretRef optional).
   - secret-anthropic.yaml
   - httproute.yaml
+  # openwebui-bench-chat (bench-chat-prod's client key and JWT secret; chat
+  # bench plan, phase 4), SOPS-encrypted by the operator from
+  # secret-bench-chat.yaml.example. Unused until the deployment's envFrom
+  # names it (phase 5).
+  # operator secrets (listed here when encrypted)
 
 labels:
   - pairs:
@@ -23,7 +28,9 @@ patches:
       - op: replace
         path: /metadata/name
         value: openwebui-prod
-  # Chat backend: this environment's llmux only.
+  # Chat backend: bench-chat-prod, real Claude Code agents (chat bench plan,
+  # phase 5). Was llmux-prod, whose Anthropic key is dead. Mirrors the
+  # staging overlay (apps/staging/openwebui/kustomization.yaml).
   - target:
       kind: ConfigMap
       name: openwebui-env
@@ -33,7 +40,52 @@ patches:
         value: http://llmux.llmux.svc.cluster.local:8080/v1
       - op: replace
         path: /data/OPENAI_API_BASE_URL
-        value: http://llmux.llmux-prod.svc.cluster.local:8080/v1
+        value: http://bench-chat.bench-chat-prod.svc.cluster.local:8080/v1
+      # bench-chat lists bench-opus, bench-sonnet and bench-task. A new chat
+      # starts on Sonnet ("Models").
+      - op: test
+        path: /data/DEFAULT_MODELS
+        value: claude-sonnet-5
+      - op: replace
+        path: /data/DEFAULT_MODELS
+        value: bench-sonnet
+      # Background tasks go to the decoy, which bench-chat answers locally
+      # without running claude. It must be in the model list, or Open WebUI
+      # falls back to the chat's own model and would wake the agent.
+      - op: test
+        path: /data/TASK_MODEL_EXTERNAL
+        value: claude-haiku-4-5
+      - op: replace
+        path: /data/TASK_MODEL_EXTERNAL
+        value: bench-task
+      # Send X-OpenWebUI-Chat-Id and the user headers. With
+      # FORWARD_USER_INFO_HEADER_JWT_SECRET set (from the openwebui-bench-chat
+      # Secret), the user headers become one signed X-OpenWebUI-User-Jwt,
+      # which bench-chat verifies (Open WebUI v0.11.4 utils/headers.py).
+      - op: add
+        path: /data/ENABLE_FORWARD_USER_INFO_HEADERS
+        value: "True"
+      # Background tasks off ("Background tasks"): no background request
+      # may start or resume an agent. Titles fall back to the first message.
+      # ENABLE_PERSISTENT_CONFIG is "False", so these win on every boot.
+      - op: add
+        path: /data/ENABLE_TITLE_GENERATION
+        value: "False"
+      - op: add
+        path: /data/ENABLE_TAGS_GENERATION
+        value: "False"
+      - op: add
+        path: /data/ENABLE_FOLLOW_UP_GENERATION
+        value: "False"
+      - op: add
+        path: /data/ENABLE_SEARCH_QUERY_GENERATION
+        value: "False"
+      - op: add
+        path: /data/ENABLE_RETRIEVAL_QUERY_GENERATION
+        value: "False"
+      - op: add
+        path: /data/ENABLE_AUTOCOMPLETE_GENERATION
+        value: "False"
   - target:
       kind: CiliumNetworkPolicy
       name: openwebui
@@ -43,4 +95,39 @@ patches:
         value: llmux
       - op: replace
         path: /spec/egress/0/toEndpoints/0/matchLabels/k8s:io.kubernetes.pod.namespace
-        value: llmux-prod
+        value: bench-chat-prod
+      - op: test
+        path: /spec/egress/0/toEndpoints/0/matchLabels/app
+        value: llmux
+      - op: replace
+        path: /spec/egress/0/toEndpoints/0/matchLabels/app
+        value: bench-chat
+      - op: replace
+        path: /spec/description
+        value: "Gateway ingress + kubelet probes; egress to DNS, bench-chat-prod, and HTTPS."
+  - target:
+      kind: Deployment
+      name: openwebui
+    patch: |
+      # openwebui-bench-chat (OPENAI_API_KEY = bench-chat-prod's client key,
+      # FORWARD_USER_INFO_HEADER_JWT_SECRET) goes AFTER openwebui-anthropic:
+      # for a key in several envFrom sources Kubernetes uses the last one, so
+      # its OPENAI_API_KEY replaces llmux's old client key without editing
+      # the encrypted openwebui-anthropic (which keeps WEBUI_SECRET_KEY).
+      # Not optional: without it Open WebUI would send unsigned user headers
+      # and every chat would get a 401.
+      - op: test
+        path: /spec/template/spec/containers/0/envFrom/1/secretRef/name
+        value: openwebui-anthropic
+      - op: add
+        path: /spec/template/spec/containers/0/envFrom/-
+        value:
+          secretRef:
+            name: openwebui-bench-chat
+      # Env is read at startup only: roll the pod for the changes above.
+      - op: test
+        path: /spec/template/metadata/annotations/homelab.burntbytes.com~1config-revision
+        value: 2026-09-25-llmux-client-key
+      - op: replace
+        path: /spec/template/metadata/annotations/homelab.burntbytes.com~1config-revision
+        value: 2026-12-16-prod-bench-chat

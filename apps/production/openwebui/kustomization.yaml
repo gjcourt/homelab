@@ -8,6 +8,11 @@ resources:
   # funded API key (the deployment marks this secretRef optional).
   - secret-anthropic.yaml
   - httproute.yaml
+  # openwebui-bench-chat (bench-chat-prod's client key and JWT secret; chat
+  # bench plan, phase 4), SOPS-encrypted by the operator from
+  # secret-bench-chat.yaml.example. Unused until the deployment's envFrom
+  # names it (phase 5).
+  # operator secrets (listed here when encrypted)
 
 labels:
   - pairs:

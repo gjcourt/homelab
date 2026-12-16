@@ -1,0 +1,75 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Production bench-chat: the REAL `claude`, with the bench-cloud toolchain
+# (chat bench plan, phases 4 and 5). Each chat in Open WebUI (openwebui-prod)
+# is a Claude Code session that can clone repos and open PRs as
+# bench-cloud[bot]. No kubectl, no Plane.
+#
+# Three Secrets, SOPS-encrypted by the operator from the .example files here
+# (agents never run sops in this repo). Each is its own credential, separate
+# from bench-cloud's, so it can be revoked without touching bench Jobs:
+#   secret-bench-chat.yaml   `bench-chat`: client key + JWT secret (shared
+#                            with openwebui-prod's `openwebui-bench-chat`) and
+#                            the setup-token
+#   secret-github-app.yaml   `bench-chat-github-app`: a second private key of
+#                            the bench-cloud GitHub App
+#   secret-hestia-ssh.yaml   `bench-chat-hestia-ssh`: the record-sync key,
+#                            rrsync-confined on hestia to
+#                            /mnt/main/agent-inbox/bench-chat
+# Until they are listed below, the pod waits in CreateContainerConfigError.
+namespace: bench-chat-prod
+resources:
+  - ../../base/bench-chat/
+  - ssh-config.yaml
+  # operator secrets (listed here when encrypted)
+
+labels:
+  - pairs:
+      env: production
+      app.kubernetes.io/instance: production
+    includeSelectors: false
+
+patches:
+  - target:
+      kind: Namespace
+      name: bench-chat
+    patch: |
+      - op: replace
+        path: /metadata/name
+        value: bench-chat-prod
+  # Record sync on: after each turn the chat's transcripts go to
+  # hestia-chats:chats/<user-hash>/<chat-id>/ (= hestia
+  # /mnt/main/agent-inbox/bench-chat/chats/...). BENCH_CHAT_SYNC_KEY only
+  # switches the sync on; the ssh config's IdentityFile (ssh-config.yaml)
+  # supplies the key. Every limit keeps the code default: 3 turns at once,
+  # 30 min per turn, 30-day TTL ("3 at once, 30 min, 30 days", George).
+  - target:
+      kind: ConfigMap
+      name: bench-chat-env
+    patch: |
+      - op: add
+        path: /data/BENCH_CHAT_SYNC_DEST
+        value: "hestia-chats:"
+      - op: add
+        path: /data/BENCH_CHAT_SYNC_KEY
+        value: /var/run/bench-ssh/id_chats
+  # Pair bench-chat-prod with openwebui-prod only; never cross environments.
+  # The base's last egress rule (hestia 10.42.2.10:22, the record) stays.
+  - target:
+      kind: CiliumNetworkPolicy
+      name: bench-chat
+    patch: |
+      - op: test
+        path: /spec/ingress/0/fromEndpoints/0/matchLabels/k8s:io.kubernetes.pod.namespace
+        value: openwebui
+      - op: replace
+        path: /spec/ingress/0/fromEndpoints/0/matchLabels/k8s:io.kubernetes.pod.namespace
+        value: openwebui-prod
+      - op: test
+        path: /spec/egress/2/toCIDR/0
+        value: 10.42.2.10/32
+  # The agent's credentials (setup-token via envFrom `bench-chat`; GitHub App;
+  # hestia key) and git identity, as for bench task Jobs
+  # (scripts/bench-cloud/job.yaml). The base's resources are the production
+  # size already.
+  - path: deployment-credentials.yaml

@@ -5,6 +5,7 @@ resources:
   - agent-desk
   - audiobookshelf
   - authelia
+  - bench-chat
   - cadence-site
   - certificates
   - changes

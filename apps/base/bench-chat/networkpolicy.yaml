@@ -1,0 +1,85 @@
+# bench-chat runs agents that run arbitrary code, so egress is an allowlist
+# (chat bench plan, "Network policy" and "Guardrails"):
+#
+#   - Ingress on 8080 ONLY from Open WebUI pods in the paired namespace. The
+#     base names the plain `openwebui` namespace; each overlay patches it to
+#     openwebui-prod / openwebui-stage so prod and stage never cross. Kubelet
+#     probes are auto-exempted by Cilium.
+#   - Ingress on 9090 (/metrics) ONLY from Prometheus.
+#   - Egress to kube-dns, and to the INTERNET on 80/443 — only the internet.
+#     A copy of bench-cloud's rule (apps/base/bench-cloud/networkpolicy.yaml):
+#     0.0.0.0/0 minus the private, CGNAT and link-local ranges, NOT
+#     `toEntities: world`, which from Cilium's view also covers the home LAN
+#     and every LB IP. The two copies must change together.
+#   - hestia (10.42.2.10) on 22 only, for the record sync (rrsync-confined
+#     inbox key). Keep this rule LAST: overlays without the key remove it.
+#   - NO kube API (no `kube-apiserver` entity): chat agents have no kubectl.
+#     IPv6 is not allowed anywhere (the cluster is IPv4-only).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: bench-chat
+  namespace: bench-chat
+  labels:
+    app: bench-chat
+    app.kubernetes.io/name: bench-chat
+    app.kubernetes.io/part-of: network-policies
+spec:
+  description: "Ingress from Open WebUI (chat) and Prometheus (metrics); egress to DNS, public internet 80/443, hestia 22. No kube API."
+  endpointSelector:
+    matchLabels:
+      app: bench-chat
+  enableDefaultDeny:
+    ingress: true
+    egress: true
+  ingress:
+    # Overlays patch /spec/ingress/0/fromEndpoints/0/matchLabels — keep this
+    # rule first.
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: openwebui
+            app: openwebui
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "9090"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 100.64.0.0/10
+            - 169.254.0.0/16
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+            - port: "443"
+              protocol: TCP
+    # Overlays without the hestia key remove /spec/egress/2 — keep it last.
+    - toCIDR:
+        - 10.42.2.10/32
+      toPorts:
+        - ports:
+            - port: "22"
+              protocol: TCP

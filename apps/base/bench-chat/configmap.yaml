@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bench-chat-env
+  namespace: bench-chat
+  labels:
+    app: bench-chat
+data:
+  # Every variable the bridge reads is listed on FromEnv in
+  # images/bench-chat/internal/bridge/config.go; anything not set here takes
+  # the default documented there (3 turns at once, 10m queue, 30m per turn,
+  # 200 --max-turns, 10s kill grace, 15s keep-alive, 30s SSE write, 2m
+  # rsync, 30-day TTL swept hourly). BENCH_CHAT_CLIENT_KEYS and
+  # BENCH_CHAT_JWT_SECRET come from the `bench-chat` Secret, not from here.
+  BENCH_CHAT_LISTEN: ":8080"
+  BENCH_CHAT_METRICS_LISTEN: ":9090"
+  BENCH_CHAT_DATA_DIR: "/data"
+  # The record sync to hestia (BENCH_CHAT_SYNC_DEST / BENCH_CHAT_SYNC_KEY) is
+  # off in the base: it needs the hestia inbox key, which only production
+  # gets (plan phase 4/5).

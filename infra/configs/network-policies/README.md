@@ -77,8 +77,9 @@ the label only frees pods that no per-app policy selects.
 | App | Namespace | Per-app policy | Label applied |
 |-----|-----------|----------------|---------------|
 | adguard | `adguard-stage` | `apps/base/adguard/networkpolicy.yaml` (+ `adguard-sync`) | yes (stage) |
+| bench-chat | `bench-chat-stage`, `bench-chat-prod` | `apps/base/bench-chat/networkpolicy.yaml` (own `enableDefaultDeny`) | yes |
 | excalidraw | `excalidraw-stage`, `excalidraw-prod` | `apps/base/excalidraw/networkpolicy.yaml` | yes |
-| llmux | `llmux-stage`, `llmux-prod` | `apps/base/llmux/networkpolicy.yaml` | yes |
+| llmux | `llmux-stage`, `llmux-prod` | `apps/base/llmux/networkpolicy.yaml` | yes (no longer Open WebUI's backend since the bench-chat cutover; removal is chat bench plan phase 8) |
 | openwebui | `openwebui-stage`, `openwebui-prod` | `apps/base/openwebui/networkpolicy.yaml` | yes |
 
 As more apps onboard, append rows to this table in the PR that adds them.

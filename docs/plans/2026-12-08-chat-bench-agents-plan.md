@@ -1,6 +1,6 @@
 ---
-status: planned
-last_modified: 2026-12-08
+status: in-progress
+last_modified: 2026-12-16
 summary: "chat.burntbytes.com (Open WebUI) on bench agents: one Claude Code session per chat, bench-only models, two_factor + Authelia SSO"
 ---
 

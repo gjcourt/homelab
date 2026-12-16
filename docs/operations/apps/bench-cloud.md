@@ -15,6 +15,11 @@ internet, move files to hestia. Plan and decisions:
 
 ## Overview
 
+> **Chat agents** (chat.burntbytes.com) run the same image and the same GitHub App, but in their
+> own namespace with their own credentials and no kubectl: see the
+> [bench-chat runbook](bench-chat.md). bench-chat's egress rule copies this namespace's "world
+> minus private ranges" rule; change both together.
+
 | Piece | What | Where |
 |---|---|---|
 | Image | Claude Code + Go/Node/Python toolchains + GitHub App token helper | `images/bench-cloud/`, `ghcr.io/gjcourt/bench-cloud` |
@@ -113,8 +118,10 @@ On TrueNAS (UI, as it's the source of truth for users/datasets):
    `StrictModes yes`). If home were the inbox, the RW key could
    `rsync my_keys hestia-inbox:.ssh/authorized_keys`, drop the forced command,
    and get a shell on hestia.
-3. Its `authorized_keys` — exactly two lines, from the two `.pub` files made
-   while filling `secret-hestia-ssh.yaml`:
+3. Its `authorized_keys` — two lines for bench-cloud, from the two `.pub` files
+   made while filling `secret-hestia-ssh.yaml` (a third, bench-chat's
+   record-sync key confined to `/mnt/main/agent-inbox/bench-chat`, is in the
+   [bench-chat runbook](bench-chat.md#6-hestia-the-record)):
 
    ```
    command="/usr/bin/rrsync -munge /mnt/main/agent-inbox",restrict ssh-ed25519 AAAA… bench-cloud-inbox

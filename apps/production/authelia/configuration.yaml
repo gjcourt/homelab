@@ -216,7 +216,7 @@ identity_providers:
       # in one commit. Until then that missing file keeps the build failing.
       - client_id: openwebui
         client_name: Chat
-        client_secret: 'OPERATOR-DIGEST-OPENWEBUI'
+        client_secret: '$pbkdf2-sha512$310000$DXweicb0a2.TgNlXj7LsYA$UvTalfNyiZUclIo0Fc5N/Pa6JFD.s5Y/yZBSWaPo4ZPu5JtxENGxGDOuDJyZotm3Vw3Vek0jRnatrtxqrgycRw'
         public: false
         authorization_policy: two_factor
         require_pkce: true

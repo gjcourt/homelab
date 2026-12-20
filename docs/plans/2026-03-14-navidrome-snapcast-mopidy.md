@@ -1,7 +1,9 @@
 ---
-status: in-progress
-last_modified: 2026-06-10
-summary: "Navidrome → Mopidy → Snapcast → HifiBerry audio pipeline — draft PR #426 open, not yet on master"
+status: superseded
+last_modified: 2026-12-20
+completed: 2026-06-11
+superseded_by: docs/plans/2026-10-12-music-assistant.md
+summary: "Navidrome → Mopidy → Snapcast → HifiBerry audio pipeline — shipped via #895 (2026-06-11), then superseded by Music Assistant"
 ---
 
 # Navidrome → Mopidy → Snapcast → HifiBerry Integration Plan
@@ -430,3 +432,14 @@ Connect to Snapcast LB IP on port 6600.
 6. Add `snapcast-mopidy-state` PVC (1Gi, synology-iscsi) to `apps/base/snapcast/storage.yaml`.
 7. Expose MPD port 6600 in `apps/base/snapcast/service.yaml`.
 8. Validate with `kustomize build apps/staging/snapcast`, deploy, smoke-test with an MPD client (e.g., `ncmpcpp -h 10.42.2.X -p 6600`).
+
+---
+
+## Superseded 2026-12-20
+
+This plan's own PR (#426) went `CONFLICTING` and was closed 2026-06-10, superseded
+by #895 (same Phases 2-7, rebased), which merged 2026-06-11 along with #898-#902 and
+#905 — the Mopidy sidecar and Iris web client did ship. Mopidy/Iris itself was then
+replaced by Music Assistant starting 2026-10-12 (#1574); MA is live in production at
+`music.burntbytes.com` (#1832, 2026-11-06). See
+[2026-10-12-music-assistant.md](2026-10-12-music-assistant.md) for current status.

@@ -60,7 +60,7 @@ see `scripts/plans-index/`).
 
 <!-- BEGIN PLANS INDEX -->
 
-### In progress (28)
+### In progress (27)
 
 | File | Last modified | Summary |
 | :--- | :--- | :--- |
@@ -91,7 +91,6 @@ see `scripts/plans-index/`).
 | [2026-05-03-snapcast-hifiberry-rollout.md](2026-05-03-snapcast-hifiberry-rollout.md) | 2026-06-10 | Wire kitchen + living-room HifiBerries as snapclients of the in-cluster snapserver |
 | [2026-05-02-hermes-bot-k8s.md](2026-05-02-hermes-bot-k8s.md) | 2026-06-10 | Hermes agent (Signal mode) on melodic-muse so the bot is laptop-independent — **blocked:** LLM backend gone (RTX 4090s sold 2026-05-16); deployment scaled to 0 |
 | [2026-05-02-critique-remediation.md](2026-05-02-critique-remediation.md) | 2026-05-04 | IaC hardening — close the 22 findings from the 2026-05-02 critique |
-| [2026-03-14-navidrome-snapcast-mopidy.md](2026-03-14-navidrome-snapcast-mopidy.md) | 2026-06-10 | Navidrome → Mopidy → Snapcast → HifiBerry audio pipeline — draft PR #426 open, not yet on master |
 
 ### Planned (31)
 
@@ -155,7 +154,7 @@ see `scripts/plans-index/`).
 | [2026-02-15-adguard-ha.md](2026-02-15-adguard-ha.md) | 2026-06-10 | AdGuard Home high-availability: 2 replicas on distinct workers + config sync |
 | [2026-02-11-authelia-sso-rollout.md](2026-02-11-authelia-sso-rollout.md) | 2026-05-03 | SSO rollout across all homelab apps |
 
-### Superseded / abandoned (6)
+### Superseded / abandoned (7)
 
 | File | Last modified | Summary |
 | :--- | :--- | :--- |
@@ -164,6 +163,7 @@ see `scripts/plans-index/`).
 | [2026-05-05-bgp-phase4-revision.md](2026-05-05-bgp-phase4-revision.md) | 2026-05-06 | Revised BGP phase 4 (safe L2 removal gate) after wired-client ARP regression — superseded by [2026-05-06-network-resilience-and-bgp-completion.md](2026-05-06-network-resilience-and-bgp-completion.md) |
 | [2026-05-04-llama-cpp-benchmarking.md](2026-05-04-llama-cpp-benchmarking.md) | 2026-06-10 | Systematic llama.cpp benchmarking on hestia 4090s — moot after GPU sale |
 | [2026-05-02-signal-cli-hermes-rollout.md](2026-05-02-signal-cli-hermes-rollout.md) | 2026-05-03 | Signal-cli + signal-bridge as TrueNAS Custom App; went k8s-native instead — superseded by [2026-05-02-hermes-bot-k8s.md](2026-05-02-hermes-bot-k8s.md) |
+| [2026-03-14-navidrome-snapcast-mopidy.md](2026-03-14-navidrome-snapcast-mopidy.md) | 2026-12-20 | Navidrome → Mopidy → Snapcast → HifiBerry audio pipeline — shipped via #895 (2026-06-11), then superseded by Music Assistant — superseded by [2026-10-12-music-assistant.md](2026-10-12-music-assistant.md) |
 | [2026-03-08-bgp-rollout.md](2026-03-08-bgp-rollout.md) | 2026-06-10 | L2 → BGP LoadBalancer advertisement with the UCGF; phases 1-3 live, phase 4 reverted — superseded by [2026-05-06-network-resilience-and-bgp-completion.md](2026-05-06-network-resilience-and-bgp-completion.md) |
 
 <!-- END PLANS INDEX -->

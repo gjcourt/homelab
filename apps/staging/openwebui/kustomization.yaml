@@ -4,6 +4,11 @@ namespace: openwebui-stage
 resources:
   - ../../base/openwebui/
   - httproute.yaml
+  # Phase 7 (SSO). openwebui-oidc holds OAUTH_CLIENT_SECRET, SOPS-encrypted by
+  # the operator from secret-oidc.yaml.example; the build fails until it
+  # exists, which keeps the placeholder Authelia digest from shipping.
+  - secret-oidc.yaml
+  - networkpolicy-oidc.yaml
   - secret-anthropic.yaml
   # openwebui-anthropic (OPENAI_API_KEY = bench-chat-stage's client key,
   # FORWARD_USER_INFO_HEADER_JWT_SECRET, WEBUI_SECRET_KEY): SOPS-encrypted by
@@ -82,6 +87,51 @@ patches:
       - op: add
         path: /data/ENABLE_AUTOCOMPLETE_GENERATION
         value: "False"
+      # SSO through staging Authelia (chat bench plan, phase 7). Names checked
+      # in Open WebUI v0.11.4 open_webui/config.py. The callback route is
+      # /oauth/{provider}/callback and the generic provider is `oidc`.
+      - op: add
+        path: /data/WEBUI_URL
+        value: https://chat.stage.burntbytes.com
+      - op: add
+        path: /data/OAUTH_CLIENT_ID
+        value: openwebui
+      - op: add
+        path: /data/OPENID_PROVIDER_URL
+        value: https://auth.stage.burntbytes.com/.well-known/openid-configuration
+      - op: add
+        path: /data/OPENID_REDIRECT_URI
+        value: https://chat.stage.burntbytes.com/oauth/oidc/callback
+      - op: add
+        path: /data/OAUTH_PROVIDER_NAME
+        value: Authelia
+      - op: add
+        path: /data/OAUTH_SCOPES
+        value: openid email profile
+      - op: add
+        path: /data/OAUTH_CODE_CHALLENGE_METHOD
+        value: S256
+      - op: add
+        path: /data/OAUTH_TOKEN_ENDPOINT_AUTH_METHOD
+        value: client_secret_basic
+      # A new OIDC sub is linked to the existing account with the same email,
+      # so the account keeps its id (bench-chat's session key) and its chats.
+      # Safe because Authelia's users file is admin-managed; Open WebUI does
+      # not check email_verified. ENABLE_OAUTH_SIGNUP stays "False" (base), so
+      # an email with no account gets an error, never a new account.
+      - op: add
+        path: /data/OAUTH_MERGE_ACCOUNTS_BY_EMAIL
+        value: "True"
+      # Env is authoritative on every boot, like ENABLE_PERSISTENT_CONFIG.
+      - op: add
+        path: /data/ENABLE_OAUTH_PERSISTENT_CONFIG
+        value: "False"
+      # Break-glass: the login page keeps the password form beside the SSO
+      # button, so the admin can still sign in if the OIDC client breaks.
+      # ENABLE_LOGIN_FORM / ENABLE_PASSWORD_AUTH keep their True defaults.
+      - op: add
+        path: /data/OAUTH_AUTO_REDIRECT
+        value: "False"
   - target:
       kind: CiliumNetworkPolicy
       name: openwebui
@@ -107,9 +157,25 @@ patches:
       kind: Deployment
       name: openwebui
     patch: |
+      # Phase 7 (SSO): OAUTH_CLIENT_SECRET. Not optional: an empty secret
+      # would make every SSO login fail at the token endpoint.
+      - op: add
+        path: /spec/template/spec/containers/0/envFrom/-
+        value:
+          secretRef:
+            name: openwebui-oidc
+      # The issuer host has to resolve inside the pod: CoreDNS can't see
+      # AdGuard's rewrites, so pin it to the staging gateway VIP (app-gateway-staging),
+      # as plane-mobile does. Keep the IP in sync with networkpolicy-oidc.yaml.
+      - op: add
+        path: /spec/template/spec/hostAliases
+        value:
+          - ip: "10.42.2.42"
+            hostnames:
+              - auth.stage.burntbytes.com
       - op: test
         path: /spec/template/metadata/annotations/homelab.burntbytes.com~1config-revision
         value: 2026-09-25-llmux-client-key
       - op: replace
         path: /spec/template/metadata/annotations/homelab.burntbytes.com~1config-revision
-        value: 2026-12-09-stage-bench-chat
+        value: 2026-12-20-stage-sso

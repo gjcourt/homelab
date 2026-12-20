@@ -205,3 +205,27 @@ identity_providers:
           - openid
           - profile
         userinfo_signed_response_alg: none
+      # Open WebUI (https://chat.burntbytes.com), chat bench plan phase 7. The user
+      # has already passed the gateway's two_factor gate for chat.; this client
+      # signs them in to Open WebUI with that Authelia session. PKCE S256 and
+      # HTTP Basic, as Open WebUI v0.11.4 sends them (OAUTH_CODE_CHALLENGE_METHOD,
+      # OAUTH_TOKEN_ENDPOINT_AUTH_METHOD). email is needed: Open WebUI links the
+      # login to the existing account by email (OAUTH_MERGE_ACCOUNTS_BY_EMAIL).
+      # PLACEHOLDER client_secret: the operator script replaces it with the
+      # pbkdf2 digest whose plaintext goes in apps/production/openwebui/secret-oidc.yaml,
+      # in one commit. Until then that missing file keeps the build failing.
+      - client_id: openwebui
+        client_name: Chat
+        client_secret: '$pbkdf2-sha512$310000$DXweicb0a2.TgNlXj7LsYA$UvTalfNyiZUclIo0Fc5N/Pa6JFD.s5Y/yZBSWaPo4ZPu5JtxENGxGDOuDJyZotm3Vw3Vek0jRnatrtxqrgycRw'
+        public: false
+        authorization_policy: two_factor
+        require_pkce: true
+        pkce_challenge_method: S256
+        token_endpoint_auth_method: client_secret_basic
+        redirect_uris:
+          - https://chat.burntbytes.com/oauth/oidc/callback
+        scopes:
+          - openid
+          - email
+          - profile
+        userinfo_signed_response_alg: none

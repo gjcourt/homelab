@@ -1,0 +1,33 @@
+# OIDC back channel to production Authelia (discovery, token, JWKS, userinfo),
+# chat bench plan phase 7. auth.burntbytes.com is pinned to the production gateway VIP
+# (app-gateway-production, 10.42.2.40) by the overlay's hostAliases, so the call goes
+# pod -> VIP:443 -> Envoy -> Authelia pod:9091. Envoy enforces THIS pod's
+# egress policy against the upstream it selects (cilium/proxy#1172), so both
+# rules are needed: the VIP alone gets Envoy 403s. Same shape as
+# apps/production/plane-mobile/networkpolicy-oidc.yaml.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: openwebui-oidc
+  namespace: openwebui
+  labels:
+    app: openwebui
+    app.kubernetes.io/part-of: network-policies
+spec:
+  description: "openwebui -> production gateway VIP 10.42.2.40:443 and authelia-prod pods:9091 (OIDC via the gateway)."
+  endpointSelector:
+    matchLabels:
+      app: openwebui
+  egress:
+    - toCIDRSet:
+        - cidr: 10.42.2.40/32
+      toPorts:
+        - ports:
+            - {port: "443", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: authelia-prod
+            app: authelia
+      toPorts:
+        - ports:
+            - {port: "9091", protocol: TCP}

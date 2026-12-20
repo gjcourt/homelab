@@ -21,7 +21,9 @@ namespace: bench-chat-prod
 resources:
   - ../../base/bench-chat/
   - ssh-config.yaml
-  # operator secrets (listed here when encrypted)
+  - secret-bench-chat.yaml
+  - secret-github-app.yaml
+  - secret-hestia-ssh.yaml
 
 labels:
   - pairs:

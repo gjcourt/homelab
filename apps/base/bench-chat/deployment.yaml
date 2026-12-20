@@ -1,0 +1,138 @@
+# bench-chat: Open WebUI's OpenAI-compatible backend, one Claude Code session
+# per chat (docs/plans/2026-12-08-chat-bench-agents-plan.md; service code in
+# images/bench-chat/). One bridge pod runs one `claude -p` subprocess per turn.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bench-chat
+  namespace: bench-chat
+  labels:
+    app: bench-chat
+spec:
+  # One pod: the session map is SQLite on an RWO volume.
+  replicas: 1
+  revisionHistoryLimit: 5
+  # RWO volume: the old pod must release it before the new one mounts it.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: bench-chat
+  template:
+    metadata:
+      labels:
+        app: bench-chat
+      annotations:
+        # Env is read at startup only. BUMP THIS in the same PR as any change
+        # to the ConfigMap or the Secret, to roll the pod.
+        homelab.burntbytes.com/config-revision: "2026-12-09-initial"
+    spec:
+      serviceAccountName: bench-chat
+      # No kube API: no token, and the ServiceAccount has no RoleBindings.
+      automountServiceAccountToken: false
+      # No imagePullSecrets: ghcr.io/gjcourt/bench-chat is public (checked
+      # 2026-12-09 with an anonymous pull).
+      # Must exceed twice BENCH_CHAT_KILL_GRACE (10s), so a stopped turn's
+      # process group reaches SIGKILL before the kubelet's (images/bench-chat
+      # README, "Configuration").
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        # Default (Always) re-chowns the whole volume (workspaces, caches) on
+        # every start.
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: bench-chat
+          # Date-sha tag from .github/workflows/build-bench-chat.yml (master
+          # b9e2e39, phase 1). The image's ENTRYPOINT is tini ->
+          # bench-entrypoint (bench-agents-sync, then the CMD
+          # `bench-chat serve`).
+          image: ghcr.io/gjcourt/bench-chat:2026-12-09-b9e2e39
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: metrics
+              containerPort: 9090
+          env:
+            # $HOME on the volume: Claude Code keeps transcripts under
+            # ~/.claude/projects/, and they must survive a restart for
+            # --resume. The stub CLI writes them to the same place. Not
+            # BENCH_CHAT_CLAUDE_HOME: the bridge's default ($HOME/.claude)
+            # then matches where claude itself writes.
+            - name: HOME
+              value: /data/home
+            # bench-entrypoint creates and trusts $WORKSPACE (image default
+            # /home/node/work, which is on the read-only root filesystem).
+            # Creating it also creates $HOME on a fresh volume.
+            - name: WORKSPACE
+              value: /data/home/work
+          envFrom:
+            - configMapRef:
+                name: bench-chat-env
+            # BENCH_CHAT_CLIENT_KEYS and BENCH_CHAT_JWT_SECRET; SOPS-encrypted
+            # per overlay by the operator (secret-bench-chat.yaml.example).
+            # Not optional: the bridge refuses to start without both. The
+            # bridge strips BENCH_CHAT_* from the agent's environment.
+            - secretRef:
+                name: bench-chat
+          # bench-agents-sync runs before the server starts; give it time.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 30
+          # Ready = the data volume takes a write (/readyz writes a file under
+          # /data/tmp) and the session map answers. A read-only iSCSI remount
+          # shows as an unready pod (AGENTS.md, "Recovering read-only iSCSI
+          # volumes").
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Liveness: a distinct signal, the HTTP server alone (/healthz does
+          # no disk I/O), with the repo's loose timings. A restart kills the
+          # turns that are running, so only a server that stops answering for
+          # ~2 minutes is restarted.
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            # Up to 3 agent turns at once, each a claude process plus whatever
+            # it runs (git, go test, npm).
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              cpu: "4"
+              memory: 8Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: bench-chat-data
+        - name: tmp
+          emptyDir:
+            sizeLimit: 4Gi

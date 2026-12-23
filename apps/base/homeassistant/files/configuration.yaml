@@ -1005,14 +1005,6 @@ homeassistant:
                 key: maintenance_grill_cleaning
                 unit: years
                 default: 2
-    # Daily shot (HASS-11): a 7 pm reminder that says today's side. The side
-    # comes from the calendar, not from presses: it alternates every day from
-    # the first recorded shot, 2026-10-31 on the left (so even days since then
-    # are Left, odd days Right). A missed or unlogged night can't knock it out
-    # of step (George, 2026-11-11: "alternate automatically for me and done
-    # just logs it"). Done (on the dashboard or the phone notification) only
-    # records the time and side; the automations are in automations.yaml under
-    # "Daily shot".
     # Thermostat schedules (2026-11-26). Rebuilt from the "Thermostat Control"
     # automation in the Feb 2026 backup, with the same default times and
     # temperatures. George: "I'd like the times to be configurable, more
@@ -1060,50 +1052,6 @@ homeassistant:
           <<: *thermostat_temp
           name: Hall Landing night temp
           icon: mdi:weather-night
-    daily_shot:
-      input_button:
-        daily_shot_done:
-          name: Daily shot done
-          icon: mdi:check-circle
-      input_datetime:
-        daily_shot_last_done:
-          name: Daily shot last done
-          icon: mdi:calendar-check
-          has_date: true
-          has_time: true
-      input_text:
-        daily_shot_last_side:
-          name: Daily shot last side
-          icon: mdi:history
-          max: 5
-      template:
-        - sensor:
-            # Today's side, from the date alone (see the package comment).
-            - name: Daily shot side
-              unique_id: daily_shot_side
-              default_entity_id: sensor.daily_shot_side
-              icon: mdi:swap-horizontal
-              state: >
-                {% set days = (now().date() - strptime('2026-10-31', '%Y-%m-%d').date()).days %}
-                {{ 'Left' if days % 2 == 0 else 'Right' }}
-            # "Done" once a shot is logged today, otherwise "To do". Next side and
-            # last shot are attributes for the dashboard and the notification.
-            # A shot counts only if "last side" holds a side: only "Daily shot —
-            # log it" writes that. A newly created input_datetime starts at
-            # midnight today, so without this check the first day reads "Done",
-            # and the reminder and the Done button both do nothing (11-01).
-            - name: Daily shot
-              unique_id: daily_shot_status
-              default_entity_id: sensor.daily_shot
-              icon: mdi:needle
-              state: >
-                {% set last = states('input_datetime.daily_shot_last_done') | as_datetime(none) %}
-                {% set logged = states('input_text.daily_shot_last_side') in ['Left', 'Right'] %}
-                {{ 'Done' if logged and last is not none and as_local(last).date() == now().date() else 'To do' }}
-              attributes:
-                next_side: "{{ states('sensor.daily_shot_side') }}"
-                last_side: "{{ states('input_text.daily_shot_last_side') }}"
-                last_done: "{{ states('input_datetime.daily_shot_last_done') }}"
 
     # Home page (HASS-13): the helpers behind the phone-first Home dashboard
     # (dashboards/home.yaml). Room light groups, the "Needs you" strip, and
@@ -1187,14 +1135,6 @@ homeassistant:
 
       template:
         - binary_sensor:
-            # Today's shot isn't logged and the 19:00 reminder ("Daily shot —
-            # reminder", automations.yaml) has gone out. Moves the shot into
-            # "Needs you" on Home.
-            - name: Daily shot due
-              unique_id: daily_shot_due
-              default_entity_id: binary_sensor.daily_shot_due
-              icon: mdi:needle
-              state: "{{ is_state('sensor.daily_shot', 'To do') and now() >= today_at('19:00') }}"
             # Either oven cavity is in any mode but Off.
             - name: Oven on
               unique_id: oven_on
@@ -1233,8 +1173,7 @@ homeassistant:
                     is_state('binary_sensor.42_french_door_freezer_door', 'on'),
                     is_state('binary_sensor.oven_on', 'on'),
                     states('sensor.maintenance_to_do') | int(0) > 0,
-                    states('sensor.lights_offline') | int(0) > 0,
-                    is_state('binary_sensor.daily_shot_due', 'on')]
+                    states('sensor.lights_offline') | int(0) > 0]
                    | select | list | count }}
               attributes:
                 items: >
@@ -1246,7 +1185,6 @@ homeassistant:
                   {% if m > 0 %}{% set ns.items = ns.items + ['Maintenance: ' ~ m ~ ' to do'] %}{% endif %}
                   {% set o = states('sensor.lights_offline') | int(0) %}
                   {% if o > 0 %}{% set ns.items = ns.items + [o ~ (' light' if o == 1 else ' lights') ~ ' offline'] %}{% endif %}
-                  {% if is_state('binary_sensor.daily_shot_due', 'on') %}{% set ns.items = ns.items + ['Daily shot: ' ~ (state_attr('sensor.daily_shot', 'next_side') or '?') | lower ~ ' side'] %}{% endif %}
                   {{ ns.items }}
                 # Same selection as sensor.maintenance_to_do: anything not "ok".
                 maintenance: >

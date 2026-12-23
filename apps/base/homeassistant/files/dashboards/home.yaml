@@ -11,7 +11,6 @@
 #                    All lights off (asks first) with a 2-minute Undo
 #   4. Thermostats — Entry and Hall Landing, each with its schedule switch
 #   5. Weather     — one small tile; the forecast is one tap away
-#   6. Daily shot  — only until it's logged; at 19:00 it moves into Needs you
 #
 # Built-in cards only (tile, heading). Mushroom / card-mod / clock-weather
 # cards stuck on "Configuration error" on cold loads and never recovered
@@ -155,33 +154,6 @@ views:
         - "0"
         - unknown
         - unavailable
-    # After the 19:00 reminder, until logged. Tap = Done (asks first, so a
-    # stray tap can't log a shot); hold = today's side. The side comes from
-    # the date (sensor.daily_shot_side, HASS-11), so there is nothing to pick.
-    - type: tile
-      entity: sensor.daily_shot
-      name: Daily shot
-      icon: mdi:needle
-      color: amber
-      state_content:
-      - next_side
-      tap_action: &shot_done
-        action: perform-action
-        perform_action: input_button.press
-        target:
-          entity_id: input_button.daily_shot_done
-        confirmation:
-          text: Log today's shot?
-      icon_tap_action: *shot_done
-      hold_action:
-        action: more-info
-        entity: sensor.daily_shot_side
-      grid_options:
-        columns: 12
-      visibility:
-      - condition: state
-        entity: binary_sensor.daily_shot_due
-        state: "on"
   # ── Music ──────────────────────────────────────────────────────────────
   # Same rooms, same order as Config → Audio / Visual. Full width so the
   # slider has the whole phone's travel; the state shows only the volume.
@@ -489,47 +461,3 @@ views:
       - temperature
       grid_options:
         columns: 12
-  # ── Daily shot (HASS-11) ───────────────────────────────────────────────
-  # Only until today's shot is logged (George: "Only until done"), and only
-  # before the 19:00 reminder: after that it's in Needs you at the top.
-  - type: grid
-    visibility:
-    - condition: state
-      entity: sensor.daily_shot
-      state: To do
-    - condition: state
-      entity: binary_sensor.daily_shot_due
-      state_not: "on"
-    cards:
-    - type: heading
-      heading: Daily shot
-      heading_style: title
-    - type: tile
-      entity: sensor.daily_shot
-      name: Today
-      icon: mdi:needle
-      state_content:
-      - state
-      - last_side
-    - type: tile
-      entity: sensor.daily_shot_side
-      name: Today's side
-    # Shown only until today's shot is logged: a second press would be
-    # ignored by "Daily shot — log it" anyway, so don't offer it. (Same rule
-    # as homelab#1861.)
-    - type: tile
-      entity: input_button.daily_shot_done
-      visibility:
-      - condition: state
-        entity: sensor.daily_shot
-        state: To do
-      name: Done
-      icon: mdi:check-circle
-      hide_state: true
-      tap_action:
-        action: perform-action
-        perform_action: input_button.press
-        target:
-          entity_id: input_button.daily_shot_done
-        confirmation:
-          text: Log today's shot?

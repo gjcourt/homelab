@@ -36,7 +36,7 @@ spec:
       containers:
         - name: vibrato
           # Public ghcr package; overlays pin the date tag (see deployment-patch.yaml).
-          image: ghcr.io/gjcourt/vibrato:2026-11-22-12534cd
+          image: ghcr.io/gjcourt/vibrato:2026-12-23-5848464
           ports:
             - name: http
               containerPort: 8080

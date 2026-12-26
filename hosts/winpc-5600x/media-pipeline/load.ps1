@@ -16,7 +16,8 @@
   Order of checks, each one a refusal:
     1. the checkout has uncommitted changes  (checked BEFORE pulling: a clear
        message instead of a failed pull)
-    2. git pull --ff-only fails              (never run a stale or diverged copy)
+    2. git pull --ff-only fails or hangs     (never run a stale or diverged copy;
+                                              a pull gets 90 s, tried twice)
     3. another load holds the lock, or an ffmpeg is already running
 
   -DryRun runs in the foreground and changes nothing in the library.
@@ -164,8 +165,41 @@ if ($dirty) {
   $dirty | ForEach-Object { Write-Output "    $_" }
   exit 2
 }
-git -C $REPO pull --ff-only --quiet
-if ($LASTEXITCODE -ne 0) { Log "REFUSE: git pull --ff-only failed in $REPO - not running a stale or diverged copy"; exit 2 }
+# ⚠️ The pull is TIME-BOXED. The fetch from GitHub has hung with no output
+# (ssh connected, then nothing) more than once - one dry run sat for 2 hours,
+# and on 2026-12-05 a real load never started while `status` showed the lock
+# free. A retry a minute later worked both times. So: keepalives make ssh notice
+# a dead connection itself, a hard limit kills the whole git/ssh process tree,
+# and one retry. Returns @{ Ok; Notes } - it must not call Log, which writes to
+# the output stream and would become part of the return value.
+function Invoke-PullWithTimeout([int]$Seconds = 90, [int]$Tries = 2) {
+  $notes = @()
+  $oldSsh = $env:GIT_SSH_COMMAND
+  if (-not $oldSsh) { $env:GIT_SSH_COMMAND = 'ssh -o ConnectTimeout=20 -o ServerAliveInterval=10 -o ServerAliveCountMax=3' }
+  try {
+    for ($t = 1; $t -le $Tries; $t++) {
+      $err = Join-Path $env:TEMP "load-pull-$PID.err"
+      $p = Start-Process -FilePath 'git' -ArgumentList @('-C', "`"$REPO`"", 'pull', '--ff-only', '--quiet') `
+             -NoNewWindow -PassThru -RedirectStandardError $err
+      $null = $p.Handle   # without a cached handle, ExitCode reads back empty
+      if ($p.WaitForExit($Seconds * 1000)) {
+        $msg = (Get-Content -LiteralPath $err -ErrorAction SilentlyContinue) -join ' '
+        Remove-Item -LiteralPath $err -ErrorAction SilentlyContinue
+        if ($p.ExitCode -eq 0) { return @{ Ok = $true; Notes = $notes } }
+        $notes += "git pull failed (exit $($p.ExitCode), try $t of $Tries): $msg"
+      } else {
+        & taskkill /T /F /PID $p.Id 2>&1 | Out-Null   # git -> git fetch -> ssh
+        Remove-Item -LiteralPath $err -ErrorAction SilentlyContinue
+        $notes += "git pull hung for $Seconds s (try $t of $Tries) - killed it"
+      }
+      if ($t -lt $Tries) { Start-Sleep -Seconds 5 }
+    }
+    return @{ Ok = $false; Notes = $notes }
+  } finally { $env:GIT_SSH_COMMAND = $oldSsh }
+}
+$pull = Invoke-PullWithTimeout
+$pull.Notes | ForEach-Object { Log "  $_" }
+if (-not $pull.Ok) { Log "REFUSE: git pull --ff-only failed or hung in $REPO - not running a stale or diverged copy"; exit 2 }
 Log "checkout: $(git -C $REPO log -1 --format='%h %s')"
 
 Assert-Free

@@ -1,6 +1,6 @@
 services:
   runner:
-    image: myoung34/github-runner:ubuntu-noble@sha256:f552635da8df29f30767b916d1428cee0a2eb6452d5f5045047c5616f07f0473
+    image: myoung34/github-runner:ubuntu-noble@sha256:9f4f9de98801f44c55e937764033e3e2bcc342ae657b2cb49a203c524cfa902d
     container_name: gha-runner
     restart: unless-stopped
     environment:

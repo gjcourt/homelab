@@ -8,6 +8,7 @@ resources:
   - bench-chat
   - bench-cloud
   - burntbytes
+  - cadence
   - cadence-site
   - certificates
   - changes

@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Each overlay supplies the mdns-publisher-config ConfigMap.
+resources:
+  - deployment.yaml
+  - namespace.yaml
+labels:
+  - includeSelectors: false
+    pairs:
+      app.kubernetes.io/name: mdns-publisher
+      app.kubernetes.io/component: discovery
+      app.kubernetes.io/part-of: homelab
+      app.kubernetes.io/managed-by: flux

@@ -174,7 +174,9 @@ spec:
               memory: 256Mi
 
         - name: go-librespot
-          image: gjcourt/go-librespot:v0.6.2-1
+          # go-librespot v0.10.8, from images/go-librespot. Older versions reject
+          # zeroconf sign-ins since a Spotify-side change in December 2026.
+          image: ghcr.io/gjcourt/go-librespot:2026-12-27-58ca005@sha256:a09d1ff11b151b9b3393386130ff1af3178db98ec0533ae56d902e561d789730
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -184,6 +186,8 @@ spec:
             - name: HOME
               value: /config
           ports:
+            - name: spotify-zc
+              containerPort: 57621
             - name: spotify-auth
               containerPort: 57622
           command:

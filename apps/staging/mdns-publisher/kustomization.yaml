@@ -1,0 +1,26 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: mdns-publisher-stage
+resources:
+  - ../../base/mdns-publisher/
+
+labels:
+  - pairs:
+      env: staging
+      app.kubernetes.io/instance: staging
+    includeSelectors: false
+
+patches:
+  - target:
+      kind: Namespace
+      name: mdns-publisher
+    patch: |
+      - op: replace
+        path: /metadata/name
+        value: mdns-publisher-stage
+
+configMapGenerator:
+  - name: mdns-publisher-config
+    namespace: mdns-publisher
+    files:
+      - config.yaml

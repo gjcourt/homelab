@@ -29,6 +29,10 @@ spec:
               protocol: TCP
             - port: "1780"
               protocol: TCP
+            # Spotify Connect zeroconf: phones sign in here after finding the
+            # speaker through mdns-publisher's announcement.
+            - port: "57621"
+              protocol: TCP
             # MPD protocol — the mopidy sidecar serves LAN clients
             # (Symfonium, MALP, ncmpcpp) on 6600 via the snapcast LB.
             - port: "6600"

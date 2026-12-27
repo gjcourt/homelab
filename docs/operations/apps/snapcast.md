@@ -124,7 +124,8 @@ go-librespot uses interactive OAuth (Spotify's PKCE flow). The one-time auth mus
 
 **Notes:**
 - The URL expires if the pod restarts. If the pod crashes during auth (it can happen if the callback arrives malformed), delete the pod to get a fresh URL: `kubectl delete pod -n snapcast-prod -l app=snapcast`
-- `zeroconf_enabled: false` in the go-librespot config means the device registers via Spotify cloud, not mDNS. "Snapcast" appears in the Spotify "Devices Available" list without needing mDNS propagation.
+- **Two ways in, one speaker.** The stored account holds "Snapcast" by default and sees it through Spotify's cloud. Any other Premium account on the LAN finds it over mDNS (`mdns-publisher`, see [its runbook](mdns-publisher.md)) and signs in on port 57621. Selecting it from another account takes the speaker over; when that session ends, the stored account is restored. Other accounts' sign-ins are not stored.
+- **The stored account must be signed in for either way to work.** Until it is, go-librespot waits at the login prompt and does not answer discovery.
 - **Egress must allow TCP 4070.** go-librespot does OAuth and apresolve over 443, then connects to a Spotify access point on **4070**. With only 443 open it completes the token exchange, dies at the AP connect, and never persists credentials (`credentials.data: null`). That was the cause of the 2026-06 outage, fixed in #996 (`apps/base/snapcast/networkpolicy.yaml`). With 4070 open and credentials persisted, restarts reconnect on their own; re-auth is only needed after a password change or a Spotify-side revoke.
 - **Never request `/login` without a `code`.** go-librespot fatal-exits (`code must be supplied`) and the auth URL rotates. Health-check with `curl http://127.0.0.1:57622/` (root) instead.
 - **Completing auth from a phone.** The redirect target is `http://127.0.0.1:57622/login?code=…`, which on a phone points at the phone itself, so the page fails to load — but the address bar still holds the full URL with `code=`. Copy it and replay it from the Mac through the port-forward: `curl 'http://127.0.0.1:57622/login?code=…'`.
@@ -153,7 +154,10 @@ go-librespot uses interactive OAuth (Spotify's PKCE flow). The one-time auth mus
 ### Spotify Connect device "Snapcast" not showing up
 - Verify go-librespot is running and not crash-looping: `kubectl get pods -n snapcast-prod`
 - Check go-librespot logs for auth errors. If you see `"to complete authentication visit the following link"` on every startup, credentials were lost — redo the auth flow in Section 8.
-- `zeroconf_enabled: false` means the device uses cloud registration, not mDNS. It should appear in Spotify's device list on any device logged into the same account without needing mDNS.
+- **Missing only for other accounts?** Check the LAN path in order:
+  1. Announced: `dns-sd -L Snapcast _spotify-connect._tcp local.` shows port 57621. If not, see [mdns-publisher](mdns-publisher.md).
+  2. Answers: `curl 'http://10.42.2.37:57621/?action=getInfo'` returns JSON. If it times out, check the port in `apps/base/snapcast/networkpolicy.yaml`.
+  3. Listed but sign-in fails: look for `refused zeroconf` or `INVALID_CREDENTIALS` in the go-librespot log. Versions before 0.10.8 fail this way.
 
 ### No audio on clients (spotify stream is idle)
 - Check which stream clients are assigned to:

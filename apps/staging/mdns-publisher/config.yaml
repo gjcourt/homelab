@@ -1,0 +1,12 @@
+# Services announced on the LAN. Format: images/mdns-publisher/README.md
+#
+# Staging announces a web page, not a Spotify speaker, so that a silent
+# "Snapcast staging" doesn't show up in everyone's Spotify device list.
+# The address comes from an IP pool; if it changes, check
+# `kubectl get svc -n snapcast-stage snapcast`.
+services:
+  - name: Snapcast staging
+    type: _http._tcp
+    host: snapcast-stage
+    address: 10.42.2.41
+    port: 1780

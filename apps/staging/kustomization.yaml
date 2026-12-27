@@ -23,6 +23,7 @@ resources:
   - kokoro
   - linkding
   - llmux
+  - mdns-publisher
   - mealie
   - memos
   - navidrome

@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mdns-publisher
+  namespace: mdns-publisher
+  labels:
+    app: mdns-publisher
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  # Never two at once: they would announce the same names.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: mdns-publisher
+  template:
+    metadata:
+      labels:
+        app: mdns-publisher
+    spec:
+      # mDNS is link-local multicast, so it has to be sent from a node's LAN
+      # address. Any node works: all are on the LAN segment the gateway reflects.
+      hostNetwork: true
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mdns-publisher
+          image: ghcr.io/gjcourt/mdns-publisher:2026-12-27-58ca005@sha256:e43ca237363aee9591632b279541f79926138c795de40038a335731b5e33bf4c
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          env:
+            - name: HOST_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+          readinessProbe:
+            exec:
+              command: ["test", "-f", "/tmp/ready"]
+            periodSeconds: 5
+          volumeMounts:
+            - name: config
+              mountPath: /etc/mdns-publisher
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 96Mi
+      volumes:
+        - name: config
+          configMap:
+            name: mdns-publisher-config
+        - name: tmp
+          emptyDir: {}

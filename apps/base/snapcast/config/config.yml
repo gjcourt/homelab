@@ -1,9 +1,14 @@
 device_name: "Snapcast"
 device_type: "speaker"
 
-# Interactive auth avoids relying on LAN mDNS/zeroconf discovery.
-# You'll complete a one-time browser login; credentials are persisted in /config.
-zeroconf_enabled: false
+# Any Spotify Premium account on the LAN can use this speaker. The pod's own mDNS
+# can't leave the cluster, so apps/base/mdns-publisher announces this port at the
+# LoadBalancer IP; keep the two in step.
+zeroconf_enabled: true
+zeroconf_port: 57621
+
+# The stored account (one-time browser login, kept in /config) holds the speaker
+# whenever nobody else is using it. Other accounts' sign-ins are not stored.
 
 credentials:
   type: interactive

@@ -3,11 +3,11 @@
 
 FROM alpine:3.25 AS fetch
 
-ARG GO_LIBRESPOT_VERSION="v0.6.2"
+ARG GO_LIBRESPOT_VERSION="v0.10.8"
 
 # Release checksums from https://api.github.com/repos/devgianlu/go-librespot/releases/latest
-ARG GO_LIBRESPOT_SHA256_AMD64="5dce7e0902c414ec5d7637c1a529f4fc0dd8f93c3db1020de0625900fca00a15"
-ARG GO_LIBRESPOT_SHA256_ARM64="39eda84dad7e28ad0326e00eeea6ff508ce6c8779aefab952296dfb576b8f60c"
+ARG GO_LIBRESPOT_SHA256_AMD64="e6998d8b8f37d759f649677f67559988e6a1bef858b7ed16a1efb9cb2e6c817e"
+ARG GO_LIBRESPOT_SHA256_ARM64="eb479598e2fc42654c10541621bb4762d20f3af751d9fe528836b63faa0a6444"
 
 # Provided automatically by buildx, but optional for plain `docker build`
 ARG TARGETARCH

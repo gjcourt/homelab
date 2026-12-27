@@ -922,6 +922,48 @@ homeassistant:
                 unit: days
                 default: 60
 
+    maintenance_pinarello_sealant:
+      input_button:
+        maintenance_pinarello_sealant_done:
+          name: Pinarello sealant done
+          icon: mdi:bicycle
+      input_number:
+        maintenance_pinarello_sealant_interval:
+          <<: *maintenance_interval
+          name: Pinarello sealant interval
+          unit_of_measurement: months
+          min: 0
+          max: 12
+          step: 1
+      template:
+        - triggers:
+            - trigger: state
+              entity_id: input_button.maintenance_pinarello_sealant_done
+              not_to:
+                - unavailable
+                - unknown
+              id: done
+            - trigger: event
+              event_type: maintenance_correct_last_done
+              event_data:
+                entity_id: sensor.maintenance_pinarello_sealant_last_done
+              id: correct
+          sensor:
+            - <<: *maintenance_last_done
+              name: Pinarello sealant last done
+              unique_id: maintenance_pinarello_sealant_last_done
+              default_entity_id: sensor.maintenance_pinarello_sealant_last_done
+        - sensor:
+            - <<: *maintenance_status
+              name: Pinarello sealant
+              unique_id: maintenance_pinarello_sealant
+              default_entity_id: sensor.maintenance_pinarello_sealant
+              icon: mdi:bicycle
+              variables:
+                key: maintenance_pinarello_sealant
+                unit: months
+                default: 4
+
     maintenance_furnace_filters:
       input_button:
         maintenance_furnace_filters_done:

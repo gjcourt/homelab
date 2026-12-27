@@ -295,6 +295,11 @@ privileged parts.
 
 ### Triggers and which code runs
 
+> **Changed 2026-12-27:** GitHub blocks `pull_request_target` on public repos by default, so those
+> runs stopped starting on 2026-12-03 and PRs waited for the hourly run. The gate now uses
+> `workflow_run` on Lint (`requested`), which also runs master's copy of the workflow file. It does
+> not fire for a conflicting PR or a base change; the hourly run covers those.
+
 Workflow `.github/workflows/bench-gate.yaml`, job `evaluate`:
 
 | Trigger | Types | Workflow file used ([events]) | Why |

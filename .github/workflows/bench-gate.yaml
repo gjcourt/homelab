@@ -15,9 +15,12 @@ name: Bench gate
 # - The job is named `evaluate` so no check run shares a status name.
 
 on:
-  pull_request_target:
-    branches: [master]
-    types: [opened, synchronize, reopened, edited, ready_for_review]
+  # Runs as soon as Lint is requested for a PR, whether or not Lint passes. This
+  # replaces pull_request_target, which GitHub blocks on public repos by default
+  # (since 2026-12). Like that trigger, it always uses master's copy of this file.
+  workflow_run:
+    workflows: ["Lint"]
+    types: [requested]
   pull_request_review:
     types: [submitted, edited, dismissed]
   workflow_dispatch:
@@ -35,11 +38,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: bench-gate-${{ github.event.pull_request.number || inputs.pr || 'all' }}
+  group: bench-gate-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || inputs.pr || 'all' }}
   cancel-in-progress: false
 
 jobs:
   evaluate:
+    # Lint also runs on pushes to master; those have no PR to evaluate.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout master (never the PR)
@@ -60,7 +65,8 @@ jobs:
       - name: Evaluate
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR: ${{ github.event.pull_request.number || inputs.pr }}
+          # Empty (a fork PR, or the hourly run) means every open PR.
+          PR: ${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || inputs.pr }}
         run: |
           if [ ! -f scripts/bench-gate/gate.py ]; then
             echo "::notice::scripts/bench-gate is not on master yet; nothing to do."

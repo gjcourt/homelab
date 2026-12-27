@@ -38,6 +38,7 @@ import check  # noqa: E402
 
 BOT_ID = 334337744  # bench-cloud[bot]
 GEORGE_ID = 356410  # gjcourt
+ACTIONS_LOGIN = "github-actions[bot]"
 PATHS = "bench-paths"
 APPROVAL = "bench-approval"
 DECIDING = {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
@@ -102,17 +103,38 @@ def gh_api(path: str, method: str = "GET", fields: dict | None = None, paginate:
         cmd += ["--paginate", "--slurp"]
     for k, v in (fields or {}).items():
         cmd += ["-f", f"{k}={v}"]
-    out = subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        # GitHub's reason, not just the argv.
+        raise RuntimeError(f"gh api {method} {path} failed: {r.stderr.strip()[:200]}")
+    out = r.stdout
     data = json.loads(out) if out.strip() else None
     if paginate:
         return [item for page in data for item in page]
     return data
 
 
+def already_posted(statuses: list[dict], context: str, state: str, description: str) -> bool:
+    """Whether GitHub Actions' newest status for `context` already says this.
+
+    `statuses` is newest first. One from any other account is ignored: the
+    ruleset doesn't accept it, so it must not stop us posting ours.
+    """
+    for s in statuses:
+        if s.get("context") == context and (s.get("creator") or {}).get("login") == ACTIONS_LOGIN:
+            return s.get("state") == state and s.get("description") == description
+    return False
+
+
 def post_status(repo: str, sha: str, context: str, state: str, description: str, target_url: str) -> None:
     description = description[:140]
     print(f"  {context} = {state}: {description}")
     if os.environ.get("DRY_RUN") == "1":
+        return
+    # GitHub caps the statuses on one commit, and the hourly run would reach that
+    # on a long-lived PR by repeating itself.
+    if already_posted(gh_api(f"repos/{repo}/commits/{sha}/statuses?per_page=100") or [], context, state, description):
+        print("    unchanged, not posted again")
         return
     fields = {"state": state, "context": context, "description": description}
     if target_url:

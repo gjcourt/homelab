@@ -32,7 +32,6 @@
   .\load.ps1 status
   .\load.ps1 music -DryRun
   .\load.ps1 music
-  .\load.ps1 music -AllowIncomplete 4538d050-961f-4875-b885-82a71e999bf5
   .\load.ps1 video -Disc C:\Video\Looper -Name 'Looper (2012)' -DryRun
   .\load.ps1 video -Disc C:\Video\Looper -Name 'Looper (2012)' -Exclude '*Play_All*'
   .\load.ps1 video -Disc C:\Video\EV020962 -Name 'No Security - San Jose (1999)' -Dir 'music-videos/The Rolling Stones/No Security - San Jose (1999)' -DryRun
@@ -55,7 +54,6 @@ param(
   [string]$Dir,
   [switch]$DryRun,
   [switch]$Replace,
-  [string[]]$AllowIncomplete = @(),   # music only: album MBIDs to let through incomplete
   # Internal: set only on the detached run this script launches.
   [string]$Child,
   [string]$Queue
@@ -126,9 +124,7 @@ if ($Child) {
     # 0 if it ran to the end, or 1 on an unhandled error.
     $ps = (Get-Process -Id $PID).Path
     if ($Child -eq 'music') {
-      $mArgs = @()
-      if ($AllowIncomplete) { $mArgs += @('-AllowIncomplete', ($AllowIncomplete -join ',')) }
-      & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $HERE 'import-music.ps1') @mArgs
+      & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $HERE 'import-music.ps1')
     } else {
       # Built as an array, not -Replace:$Replace: Windows PowerShell 5.1 does
       # not parse a switch's :value form when it arrives through -File.
@@ -175,10 +171,6 @@ Log "checkout: $(git -C $REPO log -1 --format='%h %s')"
 Assert-Free
 
 if ($Replace -and $Type -ne 'video') { Log "REFUSE: -Replace applies to video loads only"; exit 1 }
-if ($AllowIncomplete -and $Type -ne 'music') { Log "REFUSE: -AllowIncomplete applies to music loads only"; exit 1 }
-# MBIDs only - also what makes it safe to splice into the detached command line.
-$allowCsv = (@($AllowIncomplete | ForEach-Object { "$_" -split '[,\s]+' } | Where-Object { $_ }) -join ',')
-if ($allowCsv -and $allowCsv -notmatch '^[0-9a-fA-F-]+(,[0-9a-fA-F-]+)*$') { Log "REFUSE: -AllowIncomplete takes MusicBrainz release IDs: $allowCsv"; exit 1 }
 
 # ---- video: build the queue in the foreground so the pick is visible -----
 $qf = $null
@@ -197,9 +189,8 @@ if ($Type -eq 'video') {
 }
 
 if ($DryRun) {
-  if ($Type -eq 'music' -and $allowCsv) { & (Join-Path $HERE 'import-music.ps1') -DryRun -AllowIncomplete $allowCsv }
-  elseif ($Type -eq 'music')            { & (Join-Path $HERE 'import-music.ps1') -DryRun }
-  else                                  { & (Join-Path $HERE 'transcode.ps1') -Queue $qf -DryRun -Replace:$Replace }
+  if ($Type -eq 'music') { & (Join-Path $HERE 'import-music.ps1') -DryRun }
+  else                   { & (Join-Path $HERE 'transcode.ps1') -Queue $qf -DryRun -Replace:$Replace }
   exit $LASTEXITCODE
 }
 
@@ -209,7 +200,6 @@ $logPath = Join-Path $WORK "load-$Type-$stamp.log"
 $childArgs = "-Child $Type"
 if ($qf) { $childArgs += " -Queue `"$qf`"" }
 if ($Replace) { $childArgs += ' -Replace' }
-if ($allowCsv) { $childArgs += " -AllowIncomplete $allowCsv" }
 $cmd = "cmd.exe /c `"set LOAD_LOG=$logPath&& powershell -NoProfile -ExecutionPolicy Bypass -File `"$HERE\load.ps1`" $childArgs > `"$logPath`" 2>&1`""
 $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd; CurrentDirectory = $REPO }
 if ($r.ReturnValue -ne 0) { Log "FAIL: could not start the detached run (Win32_Process.Create returned $($r.ReturnValue))"; exit 1 }

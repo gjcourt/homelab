@@ -18,6 +18,9 @@ credentials:
 audio_backend: "pipe"
 audio_output_pipe: "/audio/spotify.fifo"
 audio_output_pipe_format: "s16le"
+# snapserver closes this pipe while nothing plays. Wait for it to reopen;
+# go-librespot 0.10.8 fails the track by default (0.6.2 waited).
+audio_output_pipe_wait_for_reader: true
 
 bitrate: 320
 

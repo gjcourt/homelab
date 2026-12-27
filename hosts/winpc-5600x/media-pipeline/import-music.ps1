@@ -57,7 +57,11 @@ param(
   [string]$Staging  = 'C:\RipsOrg',
   [int]$MaxNameBytes = 200,
   [switch]$DryRun,
-  [switch]$AllowIncomplete,
+  # MusicBrainz release IDs (album MBIDs) allowed through the completeness gate
+  # although they are provably incomplete. Per album, never blanket: one named
+  # half-album must not open the gate for every other album in C:\Rips.
+  # Comma-separated also works, because load.ps1 passes it through -File.
+  [string[]]$AllowIncomplete = @(),
   [switch]$SkipAccurateRip,
   [string]$AuditDir = (Join-Path $env:LOCALAPPDATA 'music-rip-audit')
 )
@@ -102,6 +106,20 @@ $AUDIT     = Join-Path $AuditDir "$RUN_ID.files.tsv"
 $AUDIT_SUM = Join-Path $AuditDir "$RUN_ID.albums.tsv"
 
 function Log($m) { Write-Output ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $m) }
+
+# Validated before anything else runs: a malformed override refuses outright
+# rather than silently matching nothing.
+$ALLOW = @{}
+foreach ($a in $AllowIncomplete) {
+  foreach ($x in ("$a" -split '[,\s]+')) {
+    if (-not $x) { continue }
+    if ($x -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') {
+      Log "REFUSE: -AllowIncomplete takes MusicBrainz release IDs (the album's MBID), not: $x"
+      exit 1
+    }
+    $ALLOW[$x.ToLowerInvariant()] = $false   # flipped to $true when it matches
+  }
+}
 # ---- durable movement ledger -------------------------------------------
 # Shared with transcode.ps1 - see ledger.ps1 for the schema and the reason it is
 # a shared file rather than a copy in each script.
@@ -284,11 +302,15 @@ Ledger 'READ' @($items | Group-Object Artist,Album | ForEach-Object {
 
 Log '== COMPLETENESS =='
 $groups = $items | Group-Object { if ($_.Mbid) { $_.Mbid } else { (Norm $_.Artist) + '|' + (Norm $_.Album) } }
-$verdicts = @(); $nOk=0; $nBad=0; $nUnv=0
+$verdicts = @(); $nOk=0; $nBad=0; $nUnv=0; $nAllowed=0
 foreach ($grp in $groups) {
   $label = $grp.Group[0].Artist + ' :: ' + $grp.Group[0].Album
   $maxDt = ($grp.Group | Measure-Object DiscTotal -Maximum).Maximum
-  $discs = $grp.Group | Group-Object Disc
+  # @() is load-bearing. With ONE disc present Group-Object returns a single
+  # GroupInfo, whose .Count is its number of TRACKS, not 1 - so a 9-track
+  # "disc 2 of 2" compared 9 < 2 and passed as OK. That is exactly the London
+  # Calling shape this gate exists for; seen 2026-12-26 (Rock and Roll Circus).
+  $discs = @($grp.Group | Group-Object Disc)
   $verdict = 'OK'; $detail = ''
   if ($maxDt -gt 0 -and $discs.Count -lt $maxDt) {
     $have = $discs.Name | ForEach-Object { [int]$_ }
@@ -308,12 +330,17 @@ foreach ($grp in $groups) {
   if ($verdict -eq 'OK' -and $maxDt -eq 0 -and (($grp.Group | Measure-Object TrackTotal -Maximum).Maximum -eq 0)) {
     $verdict = 'UNVERIFIED'; $detail = 'no TOTALDISCS/TOTALTRACKS tags - cannot prove completeness'
   }
-  switch ($verdict) { 'OK' { $nOk++ } 'INCOMPLETE' { $nBad++ } 'UNVERIFIED' { $nUnv++ } }
+  $mbidKey = "$($grp.Group[0].Mbid)".ToLowerInvariant()
+  if ($verdict -eq 'INCOMPLETE' -and $mbidKey -and $ALLOW.ContainsKey($mbidKey)) {
+    $verdict = 'ALLOWED'; $ALLOW[$mbidKey] = $true
+  }
+  switch ($verdict) { 'OK' { $nOk++ } 'INCOMPLETE' { $nBad++ } 'UNVERIFIED' { $nUnv++ } 'ALLOWED' { $nAllowed++ } }
   $verdicts += ($verdict, $label, $detail, $grp.Group[0].Mbid) -join "`t"
   switch ($verdict) {
     'OK'         { Log "  OK          $label" }
     'UNVERIFIED' { Log "  UNVERIFIED  $label  ($detail)" }
-    'INCOMPLETE' { Log "  INCOMPLETE  $label  ($detail)" }
+    'INCOMPLETE' { Log "  INCOMPLETE  $label  ($detail)  mbid=$($grp.Group[0].Mbid)" }
+    'ALLOWED'    { Log "  ALLOWED     $label  ($detail)  - incomplete, let through by -AllowIncomplete" }
   }
 }
 Write-LfLines -Path $AUDIT_SUM -Lines $verdicts
@@ -321,16 +348,32 @@ Write-LfLines -Path $AUDIT_SUM -Lines $verdicts
 # the verdict is the most useful thing to still have when it does.
 CopyAudit $AUDIT_SUM
 Log ''
-Log "  complete: $nOk   incomplete: $nBad   unverified: $nUnv"
+Log "  complete: $nOk   incomplete: $nBad   allowed incomplete: $nAllowed   unverified: $nUnv"
 Log "  audit trail: $AUDIT"
 Log "               $AUDIT_SUM"
 Log ''
-if ($nBad -gt 0 -and -not $AllowIncomplete) {
+# An override that matched nothing is a typo, or an album that is now whole.
+# Either way the operator's stated intent and the rips disagree: stop.
+$unused = @($ALLOW.Keys | Where-Object { -not $ALLOW[$_] })
+if ($unused) {
+  LedgerRun 'RUN_ABORT' "-AllowIncomplete matched no incomplete album: $($unused -join ', ')"
+  Log "REFUSING TO PROCEED: -AllowIncomplete names $($unused.Count) release(s) that are not an incomplete album in $RipsDir :"
+  $unused | ForEach-Object { Log "    $_" }
+  Log 'Check the MBID, or drop it if that album is now complete.'
+  exit 2
+}
+if ($nAllowed -gt 0) {
+  Ledger 'INCOMPLETE_ALLOWED' @($verdicts | Where-Object { $_ -match '^ALLOWED' } | ForEach-Object {
+    [pscustomobject]@{ Note=$_ } })
+}
+if ($nBad -gt 0) {
   Ledger 'INCOMPLETE' @($verdicts | Where-Object { $_ -match 'INCOMPLETE' } | ForEach-Object {
     [pscustomobject]@{ Note=$_ } })
   LedgerRun 'RUN_ABORT' "completeness gate: $nBad album(s) incomplete"
   Log "REFUSING TO PROCEED: $nBad album(s) are provably incomplete."
-  Log 'Re-rip the missing disc(s), or pass -AllowIncomplete if this is deliberate.'
+  Log 'Re-rip the missing disc(s). If one is deliberate (a single disc sold alone, a'
+  Log 'release MusicBrainz only lists as part of a set), name it explicitly:'
+  Log '    .\load.ps1 music -AllowIncomplete <mbid>[,<mbid>...]'
   Log "DO NOT delete the source rips in $RipsDir until this reports 0 incomplete."
   exit 2
 }

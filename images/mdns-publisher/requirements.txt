@@ -1,0 +1,2 @@
+zeroconf>=0.140,<1
+PyYAML>=6,<7

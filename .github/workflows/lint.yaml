@@ -150,6 +150,25 @@ jobs:
       - name: Shell syntax
         run: bash -n images/homelabscope-heartbeat/heartbeat.sh
 
+  # mdns-publisher's config parsing: bad entries must stop it at startup, not
+  # announce something wrong to the whole LAN.
+  mdns-publisher:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install test dependencies
+        run: pip install pytest -r images/mdns-publisher/requirements.txt
+
+      - name: Unit tests
+        run: python -m pytest -q images/mdns-publisher/tests
+
   # Switch-update observability plan, phase 3: update-verifier's decision
   # logic (pass, each failed check, Prometheus blind, restart read-back,
   # timing bounds) against fake API responses. Standard library only.

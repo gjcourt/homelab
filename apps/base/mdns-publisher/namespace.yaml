@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mdns-publisher
+  labels:
+    app: mdns-publisher
+    # hostNetwork is not allowed below the privileged level. The container itself
+    # runs unprivileged with every capability dropped.
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/audit: privileged
+    pod-security.kubernetes.io/warn: privileged

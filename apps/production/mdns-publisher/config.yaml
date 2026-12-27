@@ -1,0 +1,13 @@
+# Services announced on the LAN. Format: images/mdns-publisher/README.md
+services:
+  # Whole-home speaker. The port is zeroconf_port in
+  # apps/base/snapcast/config/config.yml; the address is the snapcast LoadBalancer.
+  - name: Snapcast
+    type: _spotify-connect._tcp
+    host: snapcast
+    address: 10.42.2.37
+    port: 57621
+    txt:
+      CPath: "/"
+      VERSION: "1.0"
+      Stack: SP

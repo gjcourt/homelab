@@ -1,0 +1,12 @@
+# Staging has never had a stored Spotify account, and the interactive type
+# doesn't answer discovery until it is signed in. Use zeroconf only.
+device_name: "Snapcast staging"
+device_type: "speaker"
+zeroconf_enabled: true
+zeroconf_port: 57621
+credentials:
+  type: zeroconf
+audio_backend: "pipe"
+audio_output_pipe: "/audio/spotify.fifo"
+audio_output_pipe_format: "s16le"
+bitrate: 320

@@ -28,6 +28,7 @@ resources:
   - ladder
   - linkding
   - llmux
+  - mdns-publisher
   - mealie
   - memos
   - modemscope

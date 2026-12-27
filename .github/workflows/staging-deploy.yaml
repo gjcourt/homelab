@@ -30,11 +30,13 @@ jobs:
     runs-on: ubuntu-latest
     # For workflow_run events, only rebuild staging when the completed
     # workflow was triggered by a pull request (skip master-push CI runs and
-    # the gate's hourly sweep). Bench gate runs on pull_request_target.
+    # the gate's hourly sweep). Bench gate runs on workflow_run; it is
+    # skipped after a master push.
     if: >-
       github.event_name != 'workflow_run' ||
       github.event.workflow_run.event == 'pull_request' ||
-      github.event.workflow_run.event == 'pull_request_target'
+      (github.event.workflow_run.event == 'workflow_run' &&
+      github.event.workflow_run.conclusion != 'skipped')
     permissions:
       contents: write
       pull-requests: read

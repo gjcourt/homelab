@@ -1,6 +1,7 @@
 """Unit tests for gate.py's decisions: what is a bench PR, and the approval rule."""
 
 import gate
+import pytest
 
 REPO = "gjcourt/homelab"
 HEAD = "a" * 40
@@ -182,3 +183,57 @@ def test_fetch_head_against_a_private_style_remote(tmp_path, monkeypatch):
     g("clone", "-q", str(origin), str(work), cwd=tmp_path)
     monkeypatch.setenv("GH_TOKEN", "tok")  # harmless for a file:// remote
     assert gate.fetch_head(str(work), 9) == sha
+
+
+# --------------------------------------------------------------------------
+# posting statuses
+
+
+def status(state="success", description="not a bench PR", context=gate.PATHS, login=gate.ACTIONS_LOGIN):
+    return {"context": context, "state": state, "description": description, "creator": {"login": login}}
+
+
+def posts(monkeypatch, existing, state="success", description="not a bench PR"):
+    """The fields post_status sends, given the commit's existing statuses."""
+    sent = []
+
+    def api(path, method="GET", fields=None, paginate=False):
+        if method == "POST":
+            sent.append(fields)
+        return existing
+
+    monkeypatch.delenv("DRY_RUN", raising=False)
+    monkeypatch.setattr(gate, "gh_api", api)
+    gate.post_status(REPO, HEAD, gate.PATHS, state, description, "")
+    return sent
+
+
+def test_unchanged_status_is_not_reposted(monkeypatch):
+    assert posts(monkeypatch, [status()]) == []
+
+
+def test_first_status_is_posted(monkeypatch):
+    assert len(posts(monkeypatch, [])) == 1
+    assert len(posts(monkeypatch, [status(context=gate.APPROVAL)])) == 1
+
+
+def test_changed_status_is_posted(monkeypatch):
+    assert len(posts(monkeypatch, [status()], state="failure", description="nope")) == 1
+    assert len(posts(monkeypatch, [status(description="old reason")])) == 1
+
+
+def test_only_the_newest_status_counts(monkeypatch):
+    assert len(posts(monkeypatch, [status(state="failure"), status()])) == 1
+
+
+def test_another_accounts_status_does_not_stop_ours(monkeypatch):
+    assert len(posts(monkeypatch, [status(login="gjcourt")])) == 1
+
+
+def test_gh_api_reports_githubs_message(monkeypatch):
+    class R:
+        returncode, stdout, stderr = 1, "", "maximum number of statuses"
+
+    monkeypatch.setattr(gate.subprocess, "run", lambda cmd, **kw: R())
+    with pytest.raises(RuntimeError, match="maximum number of statuses"):
+        gate.gh_api("x", method="POST")

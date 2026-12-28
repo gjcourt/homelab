@@ -20,6 +20,12 @@
   the film. ALWAYS read the printed queue (load.ps1 -DryRun) before a real run,
   and use -Main / -Exclude / -NoExtras to correct it.
 
+  -ExtrasOnly queues NO main feature: every readable, non-excluded title is an
+  extra. For a film already in the library when titles were held back from the
+  first load (Spider-Verse's alternate cut, 2026-12-27) or a disc 2 that is all
+  extras (Shawshank's trailer). Without it the longest leftover title would be
+  taken as the feature and skipped as already in the library.
+
   The queue is written as UTF-8 without a BOM (transcode.ps1 reads it that way)
   to C:\media-work\queue-<slug>.tsv, and printed.
 
@@ -37,6 +43,7 @@
   .\build-queue.ps1 -Disc C:\Video\Looper -Name 'Looper (2012)'
   .\build-queue.ps1 -Disc C:\Video\Looper -Name 'Looper (2012)' -Exclude '*Play_All*','*SEG_*'
   .\build-queue.ps1 -Disc C:\Video\Alien -Name 'Alien (1979)' -Main 'C:\Video\Alien\title_t03.mkv' -NoExtras
+  .\build-queue.ps1 -Disc C:\Video\SPIDERVERSE -Name 'Spider-Man - Into the Spider-Verse (2018)' -ExtrasOnly
   .\build-queue.ps1 -Disc C:\Video\EV020962 -Name 'No Security - San Jose (1999)' -Dir 'music-videos/The Rolling Stones/No Security - San Jose (1999)'
 #>
 [CmdletBinding()]
@@ -46,6 +53,7 @@ param(
   [string]$Main,                 # explicit main-feature file; default = longest title
   [string[]]$Exclude = @(),      # wildcards on the file name, e.g. '*Play_All*'
   [switch]$NoExtras,             # queue the main feature only
+  [switch]$ExtrasOnly,           # queue every title as an extra; no main feature
   [string]$Dir,                  # destination under media/video; default movies/<Name>
   [int]$MinSeconds = 60,         # titles shorter than this are skipped (menus, logos)
   [string]$OutDir = 'C:\media-work'
@@ -61,6 +69,7 @@ function Fail($m) { Write-Output "ABORT: $m"; exit 1 }
 # anything is written rather than as a SKIP line hours later.
 if ($Name -match '[\\/:*?"<>|'']') { Fail "Name has a character transcode.ps1 refuses: $Name" }
 if ($Name -notmatch '^\S.* \((19|20)\d{2}\)$') { Fail "Name must be 'Title (Year)': $Name" }
+if ($ExtrasOnly -and ($Main -or $NoExtras)) { Fail '-ExtrasOnly cannot be combined with -Main or -NoExtras' }
 if (-not $Dir) { $Dir = "movies/$Name" }
 $Dir = $Dir.TrimEnd('/')
 if ($Dir -notmatch '^(movies|tv|tv-anime|music-videos)/[^/]' -or $Dir -match '\.\.|[\\:*?"<>|'']') {
@@ -88,7 +97,12 @@ foreach ($f in $files) {
 $unreadable = @($titles | Where-Object { $_.Sec -le 0 })
 foreach ($u in $unreadable) { Write-Output "  UNREADABLE  $($u.File.Name) (skipped)" }
 
-if ($Main) {
+$rows = @()
+$out = @()
+if ($ExtrasOnly) {
+  $mainT = $null
+  $out += "  (no main feature: -ExtrasOnly)"
+} elseif ($Main) {
   $mainPath = Resolve-Path -LiteralPath $Main -ErrorAction SilentlyContinue
   if (-not $mainPath) { Fail "-Main not found: $Main" }
   $mainT = $titles | Where-Object { $_.File.FullName -eq $mainPath.Path }
@@ -100,9 +114,10 @@ if ($Main) {
   $how = 'longest title - CHECK THIS'
 }
 
-$rows = @()
-$rows += "$($mainT.File.FullName)`t$Name`t$Dir"
-$out = @("  MAIN        $([math]::Round($mainT.Sec/60,1)) min  $($mainT.File.Name)   ($how)")
+if ($mainT) {
+  $rows += "$($mainT.File.FullName)`t$Name`t$Dir"
+  $out += "  MAIN        $([math]::Round($mainT.Sec/60,1)) min  $($mainT.File.Name)   ($how)"
+}
 
 foreach ($t in ($titles | Sort-Object { if ($null -ne $_.T) { $_.T } else { 9999 } }, { $_.File.Name })) {
   if ($t -eq $mainT -or $t.Sec -le 0) { continue }
@@ -116,6 +131,8 @@ foreach ($t in ($titles | Sort-Object { if ($null -ne $_.T) { $_.T } else { 9999
   $rows += "$($t.File.FullName)`t$nm`t$Dir/extras"
   $out += "  EXTRA       $([math]::Round($t.Sec/60,1)) min  $label  ->  $nm"
 }
+
+if (-not $rows) { Fail 'nothing to queue: every title is excluded, unreadable or too short' }
 
 # Two extras with the same tag would overwrite each other in the library.
 $dupNames = @($rows | ForEach-Object { ($_ -split "`t")[1] } | Group-Object | Where-Object Count -gt 1)

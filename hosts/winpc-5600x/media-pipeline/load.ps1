@@ -36,6 +36,9 @@
   .\load.ps1 video -Disc C:\Video\Looper -Name 'Looper (2012)' -Exclude '*Play_All*'
   .\load.ps1 video -Disc C:\Video\EV020962 -Name 'No Security - San Jose (1999)' -Dir 'music-videos/The Rolling Stones/No Security - San Jose (1999)' -DryRun
   .\load.ps1 video -Disc C:\Video\HP3 -Name 'Harry Potter and the Prisoner of Azkaban (2004)' -Main 'C:\Video\HP3\title_t01.mkv' -NoExtras -Replace
+  .\load.ps1 video -Disc C:\Video\SPIDERVERSE -Name 'Spider-Man - Into the Spider-Verse (2018)' -ExtrasOnly -DryRun
+  -ExtrasOnly (video only) queues every title as an extra and no main feature,
+  for titles held back from an earlier load of a film already in the library.
   -Dir (default movies/<Name>) is the destination under media/video, for
   anything that is not a movie: concert discs, TV episodes.
   -Replace (video only) re-encodes titles already in the library instead of
@@ -51,6 +54,7 @@ param(
   [string]$Main,
   [string[]]$Exclude = @(),
   [switch]$NoExtras,
+  [switch]$ExtrasOnly,
   [string]$Dir,
   [switch]$DryRun,
   [switch]$Replace,
@@ -181,6 +185,7 @@ if ($Type -eq 'video') {
   if ($Main)     { $bq.Main = $Main }
   if ($Exclude)  { $bq.Exclude = $Exclude }
   if ($NoExtras) { $bq.NoExtras = $true }
+  if ($ExtrasOnly) { $bq.ExtrasOnly = $true }
   if ($Dir)      { $bq.Dir = $Dir }
   $bqOut = @(& (Join-Path $HERE 'build-queue.ps1') @bq)
   if ($LASTEXITCODE -ne 0) { $bqOut | ForEach-Object { Write-Output $_ }; exit 1 }

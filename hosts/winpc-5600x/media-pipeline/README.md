@@ -46,6 +46,10 @@ clears it. A live lock blocks the start.
   title number.
 - Titles under 60 s are skipped. `-Exclude` takes file-name wildcards. `-NoExtras` queues the
   feature alone.
+- `-ExtrasOnly` queues no feature: every title goes to `extras/`. Use it for titles held
+  back from an earlier load of a film that is already in the library, or a disc 2 that is
+  all extras. Without it the longest leftover is taken as the feature and skipped as
+  already loaded. It cannot be combined with `-Main` or `-NoExtras`.
 - `-Name` is required and must be `Title (Year)`, with none of the characters transcode refuses.
 
 ⚠️ **"Longest = feature" is a heuristic, and the dry run is the guard.** It is wrong on

@@ -46,6 +46,10 @@ access_control:
       policy: one_factor
     - domain: "finance.burntbytes.com"
       policy: one_factor
+    # Paid plans, licensed for personal use. This rule must be live before the
+    # plans-library route exists: default_policy is bypass.
+    - domain: "plans.burntbytes.com"
+      policy: one_factor
     # Open WebUI (chat.burntbytes.com) runs bench agents that can write code, so
     # it needs 2FA (chat plan decision 1, #2068). Gated by the ExternalAuth
     # filter in apps/production/openwebui/httproute.yaml.

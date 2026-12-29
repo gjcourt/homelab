@@ -82,7 +82,7 @@ own site.
 
 The PV uses `Retain` and the mount is read-only, so the files on hestia are not touched.
 
-## Open question for George
+## Decision: who can sign in
 
-Does anyone else have an Authelia account? `one_factor` lets in every Authelia user. If others have
-accounts, limit the rule to chosen people with a `subject`. If not, `one_factor` is enough.
+George confirmed on 2026-12-29 that only his household has Authelia accounts, so `one_factor` with
+no `subject` is enough. Revisit this if anyone else gets an account.

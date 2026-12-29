@@ -96,7 +96,7 @@ see `scripts/plans-index/`).
 
 | File | Last modified | Summary |
 | :--- | :--- | :--- |
-| [2026-12-29-woodworking-plans-library-plan.md](2026-12-29-woodworking-plans-library-plan.md) | 2026-12-29 | LAN-only, login-gated static site for George's purchased woodworking plans, served read-only from hestia over NFS |
+| [2026-12-29-plans-library-plan.md](2026-12-29-plans-library-plan.md) | 2026-12-29 | plans.burntbytes.com: LAN-only, login-gated static site for project plans, starting with George's purchased woodgears.ca plans, served read-only from hestia over NFS |
 | [2026-12-05-breaker-load-map-plan.md](2026-12-05-breaker-load-map-plan.md) | 2026-12-05 | Map every Home Assistant-controllable load to its Leviton smart breaker by toggling loads and watching per-breaker power, never touching a breaker |
 | [2026-12-05-audioscope-plan.md](2026-12-05-audioscope-plan.md) | 2026-12-05 | audioscope: health metrics, alerts and a Grafana dashboard for the three DietPi audio nodes and the Snapcast server |
 | [2026-12-04-media-integrity-before-return-plan.md](2026-12-04-media-integrity-before-return-plan.md) | 2026-12-04 | Prove every rip and library copy end to end, and gate SFPL returns on that proof |

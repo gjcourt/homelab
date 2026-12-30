@@ -81,7 +81,7 @@ param(
   [Parameter(Mandatory = $true)][string]$Queue,
   [int]$Bitrate    = 4700,   # kbps target
   [int]$MinKbps    = 1500,   # reject below this - the encode is broken
-  [double]$DurTolPct = 1.0,  # output duration must be within this % of source
+  [double]$DurTolPct = 1.0,  # output VIDEO must end within this % of where the source's does
   [int]$MinFreeGB  = 60,     # refuse to start without this much headroom
   [int]$MinFrameKB = 100,    # a decoded frame smaller than this is near-blank
   [switch]$DryRun,           # validate the queue and exit, encode nothing
@@ -155,6 +155,25 @@ function AudioEnds($f, [double]$dur, [int]$Window = 180) {
   # every track is short. Say so instead of guessing.
   if ($last.Count -eq 0) { return $null }
   ,@($idx | ForEach-Object { if ($last.ContainsKey($_)) { $last[$_] } else { -1 } })
+}
+# Where the VIDEO track ends: the furthest packet timestamp in the final $Window
+# seconds, or -1 if there is no video packet there at all. This, not
+# format=duration, is what the duration gate compares: the container duration
+# also counts subtitle display times, and a PGS caption running past the last
+# frame inflates it. Seen 2026-12-27 on Spider-Verse t33: video and audio ended
+# at 203.5 s in source and output alike, the output's container said 206.8 s,
+# and a correct encode failed at delta=1.57%. Same short-read caution as
+# AudioEnds: up to three reads, keep the furthest packet.
+function VideoEnd($f, [double]$dur, [int]$Window = 180) {
+  $from = [math]::Max(0, [math]::Floor($dur - $Window))
+  $best = -1.0
+  for ($try = 1; $try -le 3; $try++) {
+    if ($try -gt 1) { Start-Sleep -Seconds 5 }
+    $pk = @(& $FP -v quiet -select_streams v:0 -show_entries packet=pts_time -of csv=p=0 -read_intervals "$from%" $f 2>$null)
+    foreach ($ln in $pk) { $t = "$ln".Trim().TrimEnd(','); if ($t -match '^[\d.]+$' -and [double]$t -gt $best) { $best = [double]$t } }
+    if ($best -ge ($dur - 10)) { break }
+  }
+  $best
 }
 # ⚠️ Every remote READ goes through Invoke-SshRead (ledger.ps1), never through
 # ssh stdout. Win32-OpenSSH's ssh.exe (9.5.6.2 here) can fail to exit when its
@@ -376,9 +395,16 @@ foreach ($it in $runnable) {
   $outLen = (Get-Item $local).Length
   $outDur = Dur $local
   if ($outDur -le 0) { Log "FAIL unreadable output: $name"; continue }
-  $durDelta = [math]::Abs($outDur - $it.Dur) / $it.Dur * 100
+  # Compare where the VIDEO ends, not the container duration (see VideoEnd).
+  $srcVEnd = VideoEnd $it.Src $it.Dur
+  $outVEnd = VideoEnd $local $outDur
+  if ($srcVEnd -le 0 -or $outVEnd -le 0) {
+    Log ("FAIL duration: $name -- no video packets in the last 180 s of $(if ($srcVEnd -le 0) { 'the source' } else { 'the output' }) -- keeping local")
+    continue
+  }
+  $durDelta = [math]::Abs($outVEnd - $srcVEnd) / $srcVEnd * 100
   $kbps = [math]::Round($outLen * 8 / $outDur / 1000)
-  if ($durDelta -gt $DurTolPct) { Log ("FAIL duration delta=" + [math]::Round($durDelta,2) + "% : $name -- keeping local"); continue }
+  if ($durDelta -gt $DurTolPct) { Log ("FAIL duration delta=" + [math]::Round($durDelta,2) + "% (video ends at " + [math]::Round($outVEnd,1) + "s, source " + [math]::Round($srcVEnd,1) + "s) : $name -- keeping local"); continue }
   if ($kbps -lt $MinKbps) { Log ("FAIL bitrate ${kbps}kbps < ${MinKbps}kbps : $name -- keeping local"); continue }
   # the check the old scripts lacked: prove there is a picture
   $png = Join-Path $WORK '_verify.png'

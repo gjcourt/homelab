@@ -32,7 +32,7 @@ services:
     #               image (FROM myoung34/github-runner + install
     #               docker-compose-plugin) or the apply step will fail. See the
     #               plan's "gotchas" + README "Architecture caveats".
-    image: myoung34/github-runner:ubuntu-noble@sha256:9f4f9de98801f44c55e937764033e3e2bcc342ae657b2cb49a203c524cfa902d
+    image: myoung34/github-runner:ubuntu-noble@sha256:94bcbbc6800cdc90d59b0af638efd0203da9d96fce27aed90e7082ac7df71e7d
     container_name: gha-runner
     restart: unless-stopped
     environment:

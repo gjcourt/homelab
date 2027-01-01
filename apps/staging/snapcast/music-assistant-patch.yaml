@@ -20,7 +20,7 @@ spec:
           # The image defaults to root; it runs fine as the pod's uid 1000 with
           # all capabilities dropped (checked locally). The only loss is
           # AirPlay's PTP timing on UDP 319, and AirPlay is not used here.
-          image: ghcr.io/music-assistant/server:2.11.2@sha256:07fb767987d2589d797416bd5616b72c6f7833776becfeb35bff03117c2effdb
+          image: ghcr.io/music-assistant/server:2.11.3@sha256:76c2bbd2aad8557a600a68861ab917f5cbe181daf041500a77a3e6481628744c
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

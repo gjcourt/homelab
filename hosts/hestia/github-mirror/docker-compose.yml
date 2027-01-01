@@ -22,7 +22,7 @@
 # follow-up PR and deploy-hestia.yml auto-rolls.
 services:
   github-mirror:
-    image: ghcr.io/gjcourt/github-mirror:2026-11-09-b9389a8@sha256:334a668e6876ad38095b492198453dbbb3b352cefd0dd4fd3da8aa9f9097c841
+    image: ghcr.io/gjcourt/github-mirror:2026-12-05-43c358c@sha256:4c1904075ef3ec6b13d3cd8682520af677bfba4f17c63ef24b6c9897bb7b1abc
     container_name: github-mirror
     restart: unless-stopped
     # Run as george:users so the bare mirrors are owner-writable under the

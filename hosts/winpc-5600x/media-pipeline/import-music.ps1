@@ -288,7 +288,11 @@ $verdicts = @(); $nOk=0; $nBad=0; $nUnv=0
 foreach ($grp in $groups) {
   $label = $grp.Group[0].Artist + ' :: ' + $grp.Group[0].Album
   $maxDt = ($grp.Group | Measure-Object DiscTotal -Maximum).Maximum
-  $discs = $grp.Group | Group-Object Disc
+  # @() is load-bearing. With ONE disc present Group-Object returns a single
+  # GroupInfo, whose .Count is its number of TRACKS, not 1 - so a 9-track
+  # "disc 2 of 2" compared 9 < 2 and passed as OK. That is exactly the London
+  # Calling shape this gate exists for; seen 2026-12-26 (Rock and Roll Circus).
+  $discs = @($grp.Group | Group-Object Disc)
   $verdict = 'OK'; $detail = ''
   if ($maxDt -gt 0 -and $discs.Count -lt $maxDt) {
     $have = $discs.Name | ForEach-Object { [int]$_ }
